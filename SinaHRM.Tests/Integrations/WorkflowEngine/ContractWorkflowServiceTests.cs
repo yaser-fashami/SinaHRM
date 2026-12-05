@@ -1,0 +1,273 @@
+using SinaHRM.Application.ContractManagement.Interfaces;
+using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
+using SinaHRM.Application.Integrations.WorkflowEngine.Interfaces;
+using SinaHRM.Application.Integrations.WorkflowEngine.Services;
+using SinaHRM.Domain.Common;
+using SinaHRM.Domain.Entities;
+using SinaHRM.Domain.Enums;
+using Xunit;
+
+namespace SinaHRM.Tests.Integrations.WorkflowEngine;
+
+public sealed class ContractWorkflowServiceTests
+{
+    [Fact]
+    public async Task StartForDraftContractAsync_DraftWithoutWorkflow_ShouldStartAndPersistWorkflow()
+    {
+        var contract = CreateContract(42);
+        var repository = new FakeEmploymentContractRepository(contract);
+        var workflowInstanceId = Guid.NewGuid();
+        var gateway = new FakeWorkflowEngineGateway((_, _) => Task.FromResult(workflowInstanceId));
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(workflowInstanceId, result.Value);
+        Assert.Equal(workflowInstanceId, contract.WorkflowInstanceId);
+        Assert.Equal(1, gateway.Calls.Count);
+
+        var request = Assert.Single(gateway.Calls);
+        Assert.Equal("CONTRACT_APPROVAL", request.WorkflowDefinitionCode);
+        Assert.Equal("EmploymentContract", request.BusinessType);
+        Assert.Equal("42", request.BusinessReference);
+        Assert.Equal("employment-contract:42:workflow-start:v1", request.IdempotencyKey);
+        Assert.Equal("employment-contract:42:workflow-start-correlation:v1", request.CorrelationId);
+        Assert.Equal(1, request.ContractSchemaVersion);
+        Assert.Null(request.Input);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_NonDraftContract_ShouldReturnConflictWithoutCallingGateway()
+    {
+        var contract = CreateContract(42, EmploymentContractStatus.PendingSignature);
+        var repository = new FakeEmploymentContractRepository(contract);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("409", result.Error.Code);
+        Assert.Empty(gateway.Calls);
+        Assert.Equal(0, repository.PersistCalls);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_ExistingWorkflowInstance_ShouldReturnExistingIdWithoutCallingGateway()
+    {
+        var existingWorkflowInstanceId = Guid.NewGuid();
+        var contract = CreateContract(42);
+        contract.WorkflowInstanceId = existingWorkflowInstanceId;
+        var repository = new FakeEmploymentContractRepository(contract);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(existingWorkflowInstanceId, result.Value);
+        Assert.Empty(gateway.Calls);
+        Assert.Equal(0, repository.PersistCalls);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_ContractNotFound_ShouldReturnNotFoundWithoutCallingGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(42, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("404", result.Error.Code);
+        Assert.Empty(gateway.Calls);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task StartForDraftContractAsync_InvalidContractId_ShouldReturnBadRequest(int contractId)
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(contractId, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Equal(0, repository.ReadCalls);
+        Assert.Empty(gateway.Calls);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_GatewayThrows_ShouldNotPersistWorkflowInstanceId()
+    {
+        var contract = CreateContract(42);
+        var repository = new FakeEmploymentContractRepository(contract);
+        var gateway = new FakeWorkflowEngineGateway((_, _) =>
+            Task.FromException<Guid>(new HttpRequestException("WorkflowEngine unavailable")));
+        var service = new ContractWorkflowService(repository, gateway);
+
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => service.StartForDraftContractAsync(contract.Id, CancellationToken.None));
+
+        Assert.Null(contract.WorkflowInstanceId);
+        Assert.Equal(0, repository.PersistCalls);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_PersistenceRaceWithSameWorkflowId_ShouldReturnSuccess()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var contract = CreateContract(42);
+        var repository = new FakeEmploymentContractRepository(contract)
+        {
+            PersistResult = false,
+            OnPersistAttempt = () => contract.WorkflowInstanceId = workflowInstanceId
+        };
+        var gateway = new FakeWorkflowEngineGateway((_, _) => Task.FromResult(workflowInstanceId));
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(workflowInstanceId, result.Value);
+        Assert.Equal(1, gateway.Calls.Count);
+        Assert.Equal(2, repository.ReadCalls);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_PersistenceFailure_ShouldRetryWithSameIdempotencyKey()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var contract = CreateContract(42);
+        var repository = new FakeEmploymentContractRepository(contract)
+        {
+            PersistResult = false
+        };
+        var gateway = new FakeWorkflowEngineGateway((_, _) => Task.FromResult(workflowInstanceId));
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var firstResult = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(firstResult.IsFailure);
+        Assert.Equal("409", firstResult.Error.Code);
+        Assert.Null(contract.WorkflowInstanceId);
+
+        repository.PersistResult = true;
+
+        var secondResult = await service.StartForDraftContractAsync(contract.Id, CancellationToken.None);
+
+        Assert.True(secondResult.IsSuccess);
+        Assert.Equal(workflowInstanceId, secondResult.Value);
+        Assert.Equal(2, gateway.Calls.Count);
+        Assert.Equal(gateway.Calls[0].IdempotencyKey, gateway.Calls[1].IdempotencyKey);
+        Assert.Equal(gateway.Calls[0].BusinessReference, gateway.Calls[1].BusinessReference);
+        Assert.Equal(workflowInstanceId, contract.WorkflowInstanceId);
+    }
+
+    [Fact]
+    public async Task StartForDraftContractAsync_GatewayReturnsEmptyGuid_ShouldThrowWithoutPersisting()
+    {
+        var contract = CreateContract(42);
+        var repository = new FakeEmploymentContractRepository(contract);
+        var gateway = new FakeWorkflowEngineGateway((_, _) => Task.FromResult(Guid.Empty));
+        var service = new ContractWorkflowService(repository, gateway);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.StartForDraftContractAsync(contract.Id, CancellationToken.None));
+
+        Assert.Null(contract.WorkflowInstanceId);
+        Assert.Equal(0, repository.PersistCalls);
+    }
+
+    private static EmploymentContract CreateContract(
+        int id,
+        EmploymentContractStatus status = EmploymentContractStatus.Draft) =>
+        new()
+        {
+            Id = id,
+            Status = status
+        };
+
+    private sealed class FakeWorkflowEngineGateway : IWorkflowEngineGateway
+    {
+        private readonly Func<StartContractWorkflowRequest, CancellationToken, Task<Guid>> _start;
+
+        public FakeWorkflowEngineGateway(
+            Func<StartContractWorkflowRequest, CancellationToken, Task<Guid>>? start = null)
+        {
+            _start = start ?? ((_, _) => Task.FromResult(Guid.NewGuid()));
+        }
+
+        public List<StartContractWorkflowRequest> Calls { get; } = [];
+
+        public Task<Guid> StartAsync(
+            StartContractWorkflowRequest request,
+            CancellationToken cancellationToken)
+        {
+            Calls.Add(request);
+            return _start(request, cancellationToken);
+        }
+    }
+
+    private sealed class FakeEmploymentContractRepository : IEmploymentContractRepository
+    {
+        private readonly EmploymentContract? _contract;
+
+        public FakeEmploymentContractRepository(EmploymentContract? contract)
+        {
+            _contract = contract;
+        }
+
+        public int ReadCalls { get; private set; }
+        public int PersistCalls { get; private set; }
+        public bool PersistResult { get; set; } = true;
+        public Action? OnPersistAttempt { get; set; }
+
+        public Task<EmploymentContract?> GetForWorkflowStartAsync(
+            int contractId,
+            CancellationToken cancellationToken)
+        {
+            ReadCalls++;
+            return Task.FromResult(_contract?.Id == contractId ? _contract : null);
+        }
+
+        public Task<bool> TrySetWorkflowInstanceIdAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            CancellationToken cancellationToken)
+        {
+            PersistCalls++;
+            OnPersistAttempt?.Invoke();
+
+            if (!PersistResult || _contract is null || _contract.Id != contractId)
+                return Task.FromResult(false);
+
+            if (_contract.WorkflowInstanceId is not null)
+                return Task.FromResult(false);
+
+            _contract.WorkflowInstanceId = workflowInstanceId;
+            return Task.FromResult(true);
+        }
+
+        public Task<string> GetContractNumberAsync(
+            bool isTehran,
+            DateOnly contractDate,
+            CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public Task<DateOnly?> GetLatestValidContractEndDateAsync(
+            int employeeId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<EmploymentContract>> SaveContractWithGeneratedContractNumberAsync(
+            EmploymentContract contract,
+            CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+    }
+}
