@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
@@ -97,8 +97,8 @@ public sealed class WorkflowInboxRepositoryTests
         await using var dbContext = database.CreateDbContext(competingInsert);
         var repository = new WorkflowInboxRepository(dbContext);
 
-        // Simulate another request winning the unique EventId insert after this
-        // request's initial lookup but before its SaveChanges call.
+        // A second SQL Server connection wins the unique EventId insert after
+        // this request's lookup but before its SaveChanges call.
         var result = await repository.RecordAsync(
             CreateMessage(eventId, payload),
             CancellationToken.None);
@@ -115,42 +115,34 @@ public sealed class WorkflowInboxRepositoryTests
 
 internal sealed class WorkflowInboxTestDatabase : IAsyncDisposable
 {
-    private readonly SqliteConnection _keeperConnection;
+    private readonly string _connectionString;
 
-    private WorkflowInboxTestDatabase(string connectionString, SqliteConnection keeperConnection)
+    private WorkflowInboxTestDatabase(string connectionString)
     {
-        ConnectionString = connectionString;
-        _keeperConnection = keeperConnection;
+        _connectionString = connectionString;
     }
-
-    private string ConnectionString { get; }
 
     public static async Task<WorkflowInboxTestDatabase> CreateAsync()
     {
-        var connectionString = new SqliteConnectionStringBuilder
+        var configuredConnectionString =
+            Environment.GetEnvironmentVariable("SINAHRM_TEST_SQLSERVER_CONNECTION_STRING");
+
+        if (string.IsNullOrWhiteSpace(configuredConnectionString))
         {
-            DataSource = $"WorkflowInboxTests_{Guid.NewGuid():N}",
-            Mode = SqliteOpenMode.Memory,
-            Cache = SqliteCacheMode.Shared
-        }.ToString();
+            throw new InvalidOperationException(
+                "Set SINAHRM_TEST_SQLSERVER_CONNECTION_STRING to a SQL Server connection string " +
+                "for a test-capable SQL Server instance. Each test creates and drops an isolated database.");
+        }
 
-        var keeperConnection = new SqliteConnection(connectionString);
-        await keeperConnection.OpenAsync();
+        var connectionStringBuilder = new SqlConnectionStringBuilder(configuredConnectionString)
+        {
+            InitialCatalog = $"SinaHRM_WorkflowInboxTests_{Guid.NewGuid():N}"
+        };
 
-        var database = new WorkflowInboxTestDatabase(connectionString, keeperConnection);
-        await using var command = keeperConnection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE "WorkflowInboxMessages" (
-                "Id" INTEGER NOT NULL CONSTRAINT "PK_WorkflowInboxMessages" PRIMARY KEY AUTOINCREMENT,
-                "EventId" TEXT NOT NULL,
-                "PayloadJson" TEXT NOT NULL,
-                "Status" TEXT NOT NULL,
-                "ReceivedAtUtc" TEXT NOT NULL
-            );
-            CREATE UNIQUE INDEX "IX_WorkflowInboxMessages_EventId"
-                ON "WorkflowInboxMessages" ("EventId");
-            """;
-        await command.ExecuteNonQueryAsync();
+        var database = new WorkflowInboxTestDatabase(connectionStringBuilder.ConnectionString);
+
+        await using var dbContext = database.CreateDbContext();
+        await dbContext.Database.EnsureCreatedAsync();
 
         return database;
     }
@@ -158,7 +150,7 @@ internal sealed class WorkflowInboxTestDatabase : IAsyncDisposable
     public SinaHRMDbContext CreateDbContext(params IInterceptor[] interceptors)
     {
         var optionsBuilder = new DbContextOptionsBuilder<SinaHRMDbContext>()
-            .UseSqlite(ConnectionString);
+            .UseSqlServer(_connectionString);
 
         if (interceptors.Length > 0)
             optionsBuilder.AddInterceptors(interceptors);
@@ -166,7 +158,11 @@ internal sealed class WorkflowInboxTestDatabase : IAsyncDisposable
         return new SinaHRMDbContext(optionsBuilder.Options);
     }
 
-    public ValueTask DisposeAsync() => _keeperConnection.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await using var dbContext = CreateDbContext();
+        await dbContext.Database.EnsureDeletedAsync();
+    }
 }
 
 internal sealed class ConcurrentInboxInsertInterceptor : SaveChangesInterceptor
