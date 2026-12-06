@@ -33,9 +33,11 @@ public sealed class WorkflowInboxProcessor
         }
         catch (JsonException)
         {
-            await _repository.MoveToDeadLetterAsync(
+            var deadLettered = await _repository.MoveToDeadLetterAsync(
                 inboxMessage.EventId, leaseToken, "Inbox payload is not a valid WorkflowCompletedEvent JSON document.", cancellationToken);
-            return WorkflowInboxCompletionOutcome.InvalidContractState;
+            return deadLettered
+                ? WorkflowInboxCompletionOutcome.InvalidContractState
+                : WorkflowInboxCompletionOutcome.LeaseLost;
         }
 
         if (completion is null ||
@@ -47,9 +49,11 @@ public sealed class WorkflowInboxProcessor
             !string.Equals(completion.BusinessReference, contractId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) ||
             completion.CompletedAtUtc.Offset != TimeSpan.Zero)
         {
-            await _repository.MoveToDeadLetterAsync(
+            var deadLettered = await _repository.MoveToDeadLetterAsync(
                 inboxMessage.EventId, leaseToken, "Workflow completion payload contains an unsupported business reference or invalid required fields.", cancellationToken);
-            return WorkflowInboxCompletionOutcome.InvalidContractState;
+            return deadLettered
+                ? WorkflowInboxCompletionOutcome.InvalidContractState
+                : WorkflowInboxCompletionOutcome.LeaseLost;
         }
 
         var hasDocumentId = !string.IsNullOrWhiteSpace(completion.DocumentId);
@@ -57,9 +61,11 @@ public sealed class WorkflowInboxProcessor
         var hasDocumentHash = !string.IsNullOrWhiteSpace(completion.DocumentHash);
         if (hasDocumentId != hasDocumentVersion || hasDocumentId != hasDocumentHash)
         {
-            await _repository.MoveToDeadLetterAsync(
+            var deadLettered = await _repository.MoveToDeadLetterAsync(
                 inboxMessage.EventId, leaseToken, "DocumentId, DocumentVersion and DocumentHash must be provided together.", cancellationToken);
-            return WorkflowInboxCompletionOutcome.InvalidContractState;
+            return deadLettered
+                ? WorkflowInboxCompletionOutcome.InvalidContractState
+                : WorkflowInboxCompletionOutcome.LeaseLost;
         }
 
         return await _repository.ProcessCompletionAsync(
