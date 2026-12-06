@@ -120,6 +120,50 @@ public sealed class WorkflowCallbacksControllerTests
         Assert.Equal(0, repository.RecordCalls);
     }
 
+    [Theory]
+    [InlineData("document-1", null, "sha256:abc")]
+    [InlineData("document-1", "v1", null)]
+    [InlineData(null, "v1", "sha256:abc")]
+    public async Task ReceiveCompletedAsync_PartialDocumentMetadata_ShouldReturnBadRequest(
+        string? documentId,
+        string? documentVersion,
+        string? documentHash)
+    {
+        var repository = new FakeWorkflowInboxRepository();
+        var controller = CreateAuthenticatedController(repository);
+        var invalidMessage = CreateValidEvent() with
+        {
+            DocumentId = documentId,
+            DocumentVersion = documentVersion,
+            DocumentHash = documentHash
+        };
+
+        var result = await controller.ReceiveCompletedAsync(invalidMessage, CancellationToken.None);
+
+        var response = Assert.IsType<BadRequestObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(response.Value);
+        Assert.Contains("provided together", problem.Detail);
+        Assert.Equal(0, repository.RecordCalls);
+    }
+
+    [Fact]
+    public async Task ReceiveCompletedAsync_NonUtcCompletionTimestamp_ShouldReturnBadRequest()
+    {
+        var repository = new FakeWorkflowInboxRepository();
+        var controller = CreateAuthenticatedController(repository);
+        var invalidMessage = CreateValidEvent() with
+        {
+            CompletedAtUtc = new DateTimeOffset(2026, 12, 1, 13, 30, 0, TimeSpan.FromHours(3))
+        };
+
+        var result = await controller.ReceiveCompletedAsync(invalidMessage, CancellationToken.None);
+
+        var response = Assert.IsType<BadRequestObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(response.Value);
+        Assert.Contains("must be UTC", problem.Detail);
+        Assert.Equal(0, repository.RecordCalls);
+    }
+
     [Fact]
     public async Task ReceiveCompletedAsync_RepositoryArgumentException_ShouldReturnBadRequest()
     {
