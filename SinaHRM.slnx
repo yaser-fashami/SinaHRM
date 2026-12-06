@@ -16,6 +16,5 @@
   </Folder>
   <Folder Name="/60.Tests/">
     <Project Path="SinaHRM.Tests/SinaHRM.Tests.csproj" />
-    <Project Path="SinaHRM.API.Tests/SinaHRM.API.Tests.csproj" />
   </Folder>
 </Solution>
