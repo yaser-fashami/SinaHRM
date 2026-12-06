@@ -498,6 +498,60 @@ public sealed class WorkflowInboxRepositoryTests
         Assert.Null(inboxMessage.LeaseToken);
     }
 
+
+    [Fact]
+    public async Task ProcessCompletionAsync_LeaseExpiresBeforeInboxCommit_ShouldRollbackContractUpdate()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingSignatureContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(
+                CreateMessage(eventId, """{"event":"completed"}""", now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        var leaseExpiresAt = now.AddMinutes(1);
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, leaseExpiresAt, 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        var processedAt = now.AddMinutes(2);
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, workflowInstanceId, now.AddSeconds(-10), eventId,
+                leaseToken, processedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.LeaseLost, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.PendingSignature, contract.Status);
+        Assert.Null(contract.SignatureCompletedAtUtc);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processing, inboxMessage.Status);
+        Assert.Equal(leaseToken, inboxMessage.LeaseToken);
+        Assert.Equal(leaseExpiresAt, inboxMessage.LeaseExpiresAtUtc);
+        Assert.Null(inboxMessage.ProcessedAtUtc);
+    }
+
     [Fact]
     public async Task ProcessCompletionAsync_SecondCompletionEvent_ShouldPreserveFirstCompletion()
     {
