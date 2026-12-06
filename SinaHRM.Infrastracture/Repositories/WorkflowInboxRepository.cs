@@ -143,7 +143,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                     SET [Status] = N'DeadLetter', [LastError] = {deadLetterError},
                         [DeadLetterAtUtc] = {processedAtUtc}, [LeaseToken] = NULL, [LeaseExpiresAtUtc] = NULL
                     WHERE [EventId] = {eventId} AND [LeaseToken] = {leaseToken}
-                        AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > {processedAtUtc};
+                        AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > SYSUTCDATETIME();
                     """, cancellationToken);
 
                 if (deadLettered != 1)
@@ -162,7 +162,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             SET [Status] = N'Processed', [ProcessedAtUtc] = {processedAtUtc},
                 [LeaseToken] = NULL, [LeaseExpiresAtUtc] = NULL, [LastError] = NULL
             WHERE [EventId] = {eventId} AND [LeaseToken] = {leaseToken}
-                AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > {processedAtUtc};
+                AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > SYSUTCDATETIME();
             """, cancellationToken);
 
         if (processed != 1)
