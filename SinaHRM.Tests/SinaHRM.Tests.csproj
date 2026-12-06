@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SinaHRM.Infrastracture\SinaHRM.Infrastracture.Data.Sql.csproj" />
+    <ProjectReference Include="..\SinaHRM.WebAPI\SinaHRM.API.csproj" />
   </ItemGroup>
 
 </Project>
