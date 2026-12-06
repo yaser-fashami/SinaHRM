@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 using SinaHRM.Domain.Entities;
+using SinaHRM.Domain.Enums;
 using SinaHRM.Infrastracture;
 using SinaHRM.Infrastracture.Data.Sql.Repositories;
 using Xunit;
@@ -389,6 +390,239 @@ public sealed class WorkflowInboxRepositoryTests
             Assert.Null(persisted.LeaseToken);
             Assert.Null(persisted.LeaseExpiresAtUtc);
         }
+    }
+
+
+    [Fact]
+    public async Task ProcessCompletionAsync_ValidCompletion_ShouldSignContractAndMarkInboxProcessedAtomically()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingSignatureContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(
+                CreateMessage(eventId, """{"event":"completed"}""", now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, now.AddMinutes(5), 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        var completedAt = now.AddSeconds(-10);
+        var processedAt = now.AddMinutes(1);
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, workflowInstanceId, completedAt, eventId, leaseToken,
+                processedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.Processed, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.Signed, contract.Status);
+        Assert.Equal(completedAt, contract.SignatureCompletedAtUtc);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processed, inboxMessage.Status);
+        Assert.Equal(processedAt, inboxMessage.ProcessedAtUtc);
+        Assert.Null(inboxMessage.LeaseToken);
+        Assert.Null(inboxMessage.LeaseExpiresAtUtc);
+    }
+
+    [Fact]
+    public async Task ProcessCompletionAsync_WorkflowInstanceMismatch_ShouldDeadLetterInboxAndKeepContractUnchanged()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var actualWorkflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingSignatureContractAsync(database, actualWorkflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(
+                CreateMessage(eventId, """{"event":"completed"}""", now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, now.AddMinutes(5), 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        var processedAt = now.AddMinutes(1);
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, Guid.NewGuid(), now, eventId, leaseToken,
+                processedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.InvalidContractState, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.PendingSignature, contract.Status);
+        Assert.Null(contract.SignatureCompletedAtUtc);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.DeadLetter, inboxMessage.Status);
+        Assert.Contains("WorkflowInstanceId", inboxMessage.LastError);
+        Assert.NotNull(inboxMessage.DeadLetterAtUtc);
+        Assert.Null(inboxMessage.LeaseToken);
+    }
+
+    [Fact]
+    public async Task ProcessCompletionAsync_SecondCompletionEvent_ShouldPreserveFirstCompletion()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var firstEventId = Guid.NewGuid();
+        var secondEventId = Guid.NewGuid();
+        var contractId = await SeedPendingSignatureContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.AddRange(
+                CreateMessage(firstEventId, """{"event":"first-completed"}""", now.AddMinutes(-2)),
+                CreateMessage(secondEventId, """{"event":"second-completed"}""", now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid firstLeaseToken;
+        Guid secondLeaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = await repository.ClaimBatchAsync(
+                2, now, now.AddMinutes(5), 10, CancellationToken.None);
+            firstLeaseToken = Assert.Single(claimed.Where(x => x.EventId == firstEventId)).LeaseToken!.Value;
+            secondLeaseToken = Assert.Single(claimed.Where(x => x.EventId == secondEventId)).LeaseToken!.Value;
+        }
+
+        var firstCompletedAt = now.AddSeconds(-30);
+        var firstProcessedAt = now.AddMinutes(1);
+        await using (var firstContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(firstContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, workflowInstanceId, firstCompletedAt, firstEventId,
+                firstLeaseToken, firstProcessedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.Processed, outcome);
+        }
+
+        var secondCompletedAt = now.AddSeconds(-5);
+        var secondProcessedAt = now.AddMinutes(2);
+        await using (var secondContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(secondContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, workflowInstanceId, secondCompletedAt, secondEventId,
+                secondLeaseToken, secondProcessedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.AlreadyCompleted, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var secondInboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == secondEventId);
+
+        Assert.Equal(EmploymentContractStatus.Signed, contract.Status);
+        Assert.Equal(firstCompletedAt, contract.SignatureCompletedAtUtc);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processed, secondInboxMessage.Status);
+        Assert.Equal(secondProcessedAt, secondInboxMessage.ProcessedAtUtc);
+    }
+
+    private static async Task<int> SeedPendingSignatureContractAsync(
+        WorkflowInboxTestDatabase database,
+        Guid workflowInstanceId)
+    {
+        await using var dbContext = database.CreateDbContext();
+        var template = await dbContext.EmploymentContractTemplates
+            .SingleAsync(x => x.Id == 1);
+
+        var templateVersion = new EmploymentContractTemplateVersion
+        {
+            VersionNumber = 1,
+            TemplateText = "Test employment contract template",
+            EmploymentContractTemplateId = template.Id,
+            Template = template
+        };
+
+        var membership = new Membership { CompanyName = "Test membership" };
+        var profession = new Profession { JobName = "Test profession" };
+        var jobLocation = new JobLocation
+        {
+            JobLocationName = "Test location",
+            Branch = Branch.headquarter
+        };
+
+        var uniqueCode = Guid.NewGuid().ToString("N")[..10];
+        var employee = new Employee
+        {
+            PersonnelCode = uniqueCode,
+            FirstName = "Test",
+            LastName = "Employee",
+            FatherName = "Test Father",
+            NationalCode = uniqueCode,
+            BirthCertificateNumber = uniqueCode,
+            PlaceBirth = "Test City",
+            PlaceOfIssuanceOfBirthCertificate = "Test City",
+            Gneder = Gender.male,
+            EducationalQualification = EducationalQualification.bachelor,
+            MaritalStatus = MaritalStatus.single,
+            Membership = membership,
+            Profession = profession,
+            JobLocation = jobLocation
+        };
+
+        var contract = new EmploymentContract
+        {
+            Employee = employee,
+            TemplateVersion = templateVersion,
+            ContractNumber = $"TEST-{Guid.NewGuid():N}",
+            ContractType = EmploymentContractType.Permanent,
+            Status = EmploymentContractStatus.PendingSignature,
+            StartDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            FinalText = "Test contract text",
+            WorkflowInstanceId = workflowInstanceId
+        };
+
+        dbContext.EmploymentContracts.Add(contract);
+        await dbContext.SaveChangesAsync();
+        return contract.Id;
     }
 
     private static WorkflowInboxMessage CreateMessage(
