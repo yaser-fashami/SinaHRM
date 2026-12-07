@@ -16,6 +16,7 @@ public sealed class EmploymentContractRejectionConfig : IEntityTypeConfiguration
         });
 
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.CreatedAt).IsRequired().HasDefaultValueSql("SYSDATETIME()");
         builder.Property(x => x.OtherReasonText).HasMaxLength(2000);
         builder.Property(x => x.WorkflowInstanceId).IsRequired();
         builder.Property(x => x.RejectedAtUtc);
