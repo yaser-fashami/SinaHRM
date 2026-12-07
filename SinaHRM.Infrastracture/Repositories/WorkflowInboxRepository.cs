@@ -118,7 +118,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId, cancellationToken);
 
         var validPendingRejection = contract?.WorkflowInstanceId == workflowInstanceId
-            && contract.Status == EmploymentContractStatus.PendingSignature
+            && contract.Status is (EmploymentContractStatus.Draft or EmploymentContractStatus.PendingSignature)
             && rejection is not null
             && rejection.WorkflowInstanceId == workflowInstanceId
             && rejection.RejectedAtUtc is null
