@@ -5,5 +5,7 @@ public enum WorkflowInboxCompletionOutcome
     Processed = 1,
     AlreadyCompleted = 2,
     InvalidContractState = 3,
-    LeaseLost = 4
+    LeaseLost = 4,
+    Rejected = 5,
+    AlreadyRejected = 6
 }
