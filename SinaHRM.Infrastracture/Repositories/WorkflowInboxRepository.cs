@@ -137,7 +137,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                 && rejection.RejectedByUserId == rejectedByUserId)
             {
                 var alreadyProcessed = await MarkRejectionInboxProcessedAsync(
-                    eventId, leaseToken, processedAtUtc, cancellationToken);
+                    eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
                 if (!alreadyProcessed)
                 {
                     await transaction.RollbackAsync(cancellationToken);
@@ -189,7 +189,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             return WorkflowInboxRejectionOutcome.LeaseLost;
         }
 
-        var processed = await MarkRejectionInboxProcessedAsync(eventId, leaseToken, processedAtUtc, cancellationToken);
+        var processed = await MarkRejectionInboxProcessedAsync(eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
         if (!processed)
         {
             await transaction.RollbackAsync(cancellationToken);
