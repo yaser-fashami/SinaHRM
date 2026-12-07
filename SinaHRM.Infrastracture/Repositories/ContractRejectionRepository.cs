@@ -21,6 +21,15 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
         Guid workflowInstanceId,
         CancellationToken cancellationToken)
     {
+        if (contractId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(contractId));
+        if (rejectionReasonId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(rejectionReasonId));
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
         var contract = await _dbContext.EmploymentContracts
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == contractId && !x.IsDelete, cancellationToken);
@@ -39,17 +48,40 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
         if (reason is null || !reason.IsActive)
             throw new InvalidOperationException("The selected rejection reason does not exist or is inactive.");
 
-        var rejection = EmploymentContractRejection.CreatePending(
+        var candidate = EmploymentContractRejection.CreatePending(
             contractId, reason, otherReasonText, workflowInstanceId);
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
         var existing = await _dbContext.EmploymentContractRejections
-            .AnyAsync(x => x.EmploymentContractId == contractId, cancellationToken);
-        if (existing)
-            throw new InvalidOperationException("A rejection reason has already been recorded for this contract.");
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId, cancellationToken);
 
-        await _dbContext.EmploymentContractRejections.AddAsync(rejection, cancellationToken);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        if (existing is not null)
+        {
+            if (existing.WorkflowInstanceId != workflowInstanceId)
+                throw new InvalidOperationException("A rejection record already exists for a different workflow instance.");
+            if (existing.RejectedAtUtc is not null || existing.RejectedByUserId is not null)
+                throw new InvalidOperationException("A completed rejection record is immutable.");
+
+            var modifiedAt = DateTimeOffset.UtcNow;
+            var updated = await _dbContext.EmploymentContractRejections
+                .Where(x => x.Id == existing.Id
+                    && x.WorkflowInstanceId == workflowInstanceId
+                    && x.RejectedAtUtc == null
+                    && x.RejectedByUserId == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.RejectionReasonId, candidate.RejectionReasonId)
+                    .SetProperty(x => x.OtherReasonText, candidate.OtherReasonText)
+                    .SetProperty(x => x.ModifiedAt, modifiedAt), cancellationToken);
+
+            if (updated != 1)
+                throw new InvalidOperationException("The pending rejection record was changed concurrently.");
+        }
+        else
+        {
+            await _dbContext.EmploymentContractRejections.AddAsync(candidate, cancellationToken);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
     }
 }
