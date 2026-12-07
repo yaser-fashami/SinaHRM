@@ -29,10 +29,40 @@ public sealed class WorkflowInboxService
         var payloadJson = JsonSerializer.Serialize(message, JsonOptions);
         var inboxMessage = WorkflowInboxMessage.Create(
             message.EventId,
+            "workflow.completed.v1",
             payloadJson,
             DateTimeOffset.UtcNow);
 
         return _repository.RecordAsync(inboxMessage, cancellationToken);
+    }
+
+    public Task<WorkflowInboxRecordOutcome> RecordRejectedAsync(
+        WorkflowRejectedEvent message,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        Validate(message);
+        var payloadJson = JsonSerializer.Serialize(message, JsonOptions);
+        var inboxMessage = WorkflowInboxMessage.Create(
+            message.EventId,
+            "workflow.rejected.v1",
+            payloadJson,
+            DateTimeOffset.UtcNow);
+        return _repository.RecordAsync(inboxMessage, cancellationToken);
+    }
+
+    private static void Validate(WorkflowRejectedEvent message)
+    {
+        if (message.EventId == Guid.Empty)
+            throw new ArgumentException("EventId cannot be empty.", nameof(message));
+        if (message.WorkflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId cannot be empty.", nameof(message));
+        if (message.RejectedByUserId == Guid.Empty)
+            throw new ArgumentException("RejectedByUserId cannot be empty.", nameof(message));
+        ArgumentException.ThrowIfNullOrWhiteSpace(message.BusinessType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message.BusinessReference);
+        if (message.RejectedAtUtc.Offset != TimeSpan.Zero)
+            throw new ArgumentException("RejectedAtUtc must be UTC.", nameof(message));
     }
 
     private static void Validate(WorkflowCompletedEvent message)
