@@ -132,34 +132,6 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
         if (!validPendingRejection)
         {
             if (contract?.WorkflowInstanceId == workflowInstanceId
-                && contract.Status is (EmploymentContractStatus.Signed or EmploymentContractStatus.Active))
-            {
-                var ignoredCompletionConflict = await MarkRejectionInboxProcessedAsync(
-                    eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
-                if (!ignoredCompletionConflict)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return WorkflowInboxRejectionOutcome.LeaseLost;
-                }
-                await transaction.CommitAsync(cancellationToken);
-                return WorkflowInboxRejectionOutcome.AlreadyRejected;
-            }
-
-            if (contract?.WorkflowInstanceId == workflowInstanceId
-                && contract.Status is (EmploymentContractStatus.Signed or EmploymentContractStatus.Active))
-            {
-                var ignoredCompletionConflict = await MarkRejectionInboxProcessedAsync(
-                    eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
-                if (!ignoredCompletionConflict)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return WorkflowInboxRejectionOutcome.LeaseLost;
-                }
-                await transaction.CommitAsync(cancellationToken);
-                return WorkflowInboxRejectionOutcome.AlreadyRejected;
-            }
-
-            if (contract?.WorkflowInstanceId == workflowInstanceId
                 && contract.Status == EmploymentContractStatus.Rejected
                 && rejection is not null
                 && rejection.WorkflowInstanceId == workflowInstanceId
