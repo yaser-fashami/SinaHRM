@@ -1000,7 +1000,7 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                     b.Property<bool>("IsActive").HasColumnType("bit");
                     b.Property<bool>("IsOther").HasColumnType("bit");
                     b.Property<int>("DisplayOrder").HasColumnType("int");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset>("CreatedAt").ValueGeneratedOnAdd().HasColumnType("datetimeoffset").HasDefaultValueSql("SYSDATETIME()");
                     b.Property<string>("createdById").HasMaxLength(450).HasColumnType("nvarchar(450)");
                     b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
                     b.Property<string>("ModifiedById").HasMaxLength(450).HasColumnType("nvarchar(450)");
@@ -1021,7 +1021,7 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                     b.Property<Guid>("WorkflowInstanceId").HasColumnType("uniqueidentifier");
                     b.Property<DateTimeOffset?>("RejectedAtUtc").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("RejectedByUserId").HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset>("CreatedAt").ValueGeneratedOnAdd().HasColumnType("datetimeoffset").HasDefaultValueSql("SYSDATETIME()");
                     b.Property<string>("createdById").HasMaxLength(450).HasColumnType("nvarchar(450)");
                     b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
                     b.Property<string>("ModifiedById").HasMaxLength(450).HasColumnType("nvarchar(450)");
