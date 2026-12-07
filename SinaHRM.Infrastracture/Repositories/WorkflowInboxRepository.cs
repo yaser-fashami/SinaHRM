@@ -167,7 +167,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
 
             var deadLettered = await MarkRejectionInboxDeadLetterAsync(
                 eventId, leaseToken, "No matching valid pending contract rejection was found.", processedAtUtc, cancellationToken);
-            if (!deadLettered)
+            if (deadLettered != 1)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return WorkflowInboxRejectionOutcome.LeaseLost;
