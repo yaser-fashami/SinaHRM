@@ -16,6 +16,32 @@ public sealed class WorkflowCallbacksControllerTests
 {
     private const string DevelopmentToken = "test-development-token";
 
+    [Theory]
+    [InlineData(WorkflowInboxRecordOutcome.Accepted)]
+    [InlineData(WorkflowInboxRecordOutcome.Duplicate)]
+    public async Task ReceiveRejectedAsync_AcceptedOrDuplicateEvent_ShouldReturnAccepted(
+        WorkflowInboxRecordOutcome repositoryOutcome)
+    {
+        var repository = new FakeWorkflowInboxRepository { RecordOutcome = repositoryOutcome };
+        var controller = CreateAuthenticatedController(repository);
+        var message = new WorkflowRejectedEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            RejectedAtUtc = DateTimeOffset.UtcNow,
+            RejectedByUserId = Guid.NewGuid()
+        };
+
+        var result = await controller.ReceiveRejectedAsync(message, CancellationToken.None);
+
+        Assert.IsType<AcceptedResult>(result);
+        Assert.Equal(1, repository.RecordCalls);
+        Assert.Equal(message.EventId, repository.RecordedMessage?.EventId);
+        Assert.Contains(message.RejectedByUserId.ToString(), repository.RecordedMessage?.PayloadJson);
+    }
+
     [Fact]
     public async Task ReceiveCompletedAsync_NonDevelopmentEnvironment_ShouldReturnServiceUnavailable()
     {
@@ -85,7 +111,7 @@ public sealed class WorkflowCallbacksControllerTests
         Assert.IsType<AcceptedResult>(result);
         Assert.Equal(1, repository.RecordCalls);
         Assert.Equal(message.EventId, repository.RecordedMessage?.EventId);
-        Assert.Equal(message.WorkflowInstanceId, repository.RecordedMessage?.WorkflowInstanceId);
+        Assert.Contains(message.WorkflowInstanceId.ToString(), repository.RecordedMessage?.PayloadJson);
     }
 
     [Fact]
