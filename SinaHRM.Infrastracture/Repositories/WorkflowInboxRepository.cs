@@ -146,6 +146,20 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             }
 
             if (contract?.WorkflowInstanceId == workflowInstanceId
+                && contract.Status is (EmploymentContractStatus.Signed or EmploymentContractStatus.Active))
+            {
+                var ignoredCompletionConflict = await MarkRejectionInboxProcessedAsync(
+                    eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
+                if (!ignoredCompletionConflict)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return WorkflowInboxRejectionOutcome.LeaseLost;
+                }
+                await transaction.CommitAsync(cancellationToken);
+                return WorkflowInboxRejectionOutcome.AlreadyRejected;
+            }
+
+            if (contract?.WorkflowInstanceId == workflowInstanceId
                 && contract.Status == EmploymentContractStatus.Rejected
                 && rejection is not null
                 && rejection.WorkflowInstanceId == workflowInstanceId
@@ -272,10 +286,11 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (contract?.WorkflowInstanceId == workflowInstanceId &&
-                contract.SignatureCompletedAtUtc is not null &&
-                (contract.Status == EmploymentContractStatus.Signed || contract.Status == EmploymentContractStatus.Active))
+                (contract.Status == EmploymentContractStatus.Rejected ||
+                 (contract.SignatureCompletedAtUtc is not null &&
+                  (contract.Status == EmploymentContractStatus.Signed || contract.Status == EmploymentContractStatus.Active))))
             {
-                // A different completion event already won for this contract. Preserve first-wins semantics.
+                // A different terminal outcome already won for this contract. Preserve first-wins semantics.
                 outcome = WorkflowInboxCompletionOutcome.AlreadyCompleted;
             }
             else
