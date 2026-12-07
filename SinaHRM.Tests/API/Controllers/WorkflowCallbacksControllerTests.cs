@@ -306,6 +306,17 @@ public sealed class WorkflowCallbacksControllerTests
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            DateTimeOffset rejectedAtUtc,
+            Guid rejectedByUserId,
+            Guid eventId,
+            Guid leaseToken,
+            DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
             int contractId,
             Guid workflowInstanceId,
