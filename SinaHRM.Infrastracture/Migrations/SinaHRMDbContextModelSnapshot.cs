@@ -991,6 +991,72 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                 {
                     b.Navigation("Emploies");
                 });
+            modelBuilder.Entity("SinaHRM.Domain.Entities.ContractRejectionReason", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<string>("Code").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<bool>("IsOther").HasColumnType("bit");
+                    b.Property<int>("DisplayOrder").HasColumnType("int");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("createdById").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("ModifiedById").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<bool>("IsDelete").HasColumnType("bit");
+                    b.HasKey("Id");
+                    b.HasIndex("Code").IsUnique();
+                    b.HasIndex("IsOther").IsUnique().HasFilter("[IsOther] = 1");
+                    b.ToTable("ContractRejectionReasons", "Contract");
+                });
+
+            modelBuilder.Entity("SinaHRM.Domain.Entities.EmploymentContractRejection", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<int>("EmploymentContractId").HasColumnType("int");
+                    b.Property<int>("RejectionReasonId").HasColumnType("int");
+                    b.Property<string>("OtherReasonText").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<Guid>("WorkflowInstanceId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("RejectedAtUtc").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("RejectedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("createdById").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<DateTimeOffset?>("ModifiedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("ModifiedById").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<bool>("IsDelete").HasColumnType("bit");
+                    b.HasKey("Id");
+                    b.HasIndex("EmploymentContractId").IsUnique();
+                    b.HasIndex("RejectionReasonId");
+                    b.HasIndex("WorkflowInstanceId");
+                    b.ToTable("EmploymentContractRejections", "Contract", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmploymentContractRejections_OtherReasonText", "([OtherReasonText] IS NULL OR LEN(LTRIM(RTRIM([OtherReasonText]))) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("SinaHRM.Domain.Entities.EmploymentContractRejection", b =>
+                {
+                    b.HasOne("SinaHRM.Domain.Entities.EmploymentContract", "EmploymentContract")
+                        .WithMany()
+                        .HasForeignKey("EmploymentContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                    b.HasOne("SinaHRM.Domain.Entities.ContractRejectionReason", "RejectionReason")
+                        .WithMany("Rejections")
+                        .HasForeignKey("RejectionReasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                    b.Navigation("EmploymentContract");
+                    b.Navigation("RejectionReason");
+                });
+
+            modelBuilder.Entity("SinaHRM.Domain.Entities.ContractRejectionReason", b =>
+                {
+                    b.Navigation("Rejections");
+                });
+
             modelBuilder.Entity("SinaHRM.Domain.Entities.WorkflowInboxMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -1007,6 +1073,11 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTimeOffset?>("LastAttemptAtUtc")
                         .HasColumnType("datetimeoffset");
