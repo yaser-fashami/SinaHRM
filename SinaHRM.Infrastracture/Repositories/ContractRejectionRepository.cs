@@ -27,8 +27,8 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
 
         if (contract is null)
             throw new KeyNotFoundException($"Employment contract {contractId} was not found.");
-        if (contract.Status != EmploymentContractStatus.PendingSignature)
-            throw new InvalidOperationException("A rejection reason can only be recorded for a contract awaiting signature.");
+        if (contract.Status is not (EmploymentContractStatus.Draft or EmploymentContractStatus.PendingSignature))
+            throw new InvalidOperationException("A rejection reason can only be recorded for a contract with an active workflow.");
         if (contract.WorkflowInstanceId != workflowInstanceId)
             throw new InvalidOperationException("WorkflowInstanceId does not match the employment contract.");
 
