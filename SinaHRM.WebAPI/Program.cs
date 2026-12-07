@@ -74,6 +74,8 @@ builder.Services.AddScoped<IEmploymentContractRepository, EmploymentContractRepo
 builder.Services.AddScoped<IContractWorkflowService, ContractWorkflowService>();
 builder.Services.AddHttpClient<IWorkflowEngineGateway, WorkflowEngineHttpClient>();
 builder.Services.AddScoped<IWorkflowInboxRepository, WorkflowInboxRepository>();
+builder.Services.AddScoped<IContractRejectionRepository, ContractRejectionRepository>();
+builder.Services.AddScoped<ContractRejectionService>();
 builder.Services.AddScoped<WorkflowInboxService>();
 builder.Services.AddScoped<WorkflowInboxProcessor>();
 builder.Services.AddHostedService<WorkflowInboxReaperHostedService>();
