@@ -12,6 +12,8 @@ public sealed class WorkflowInboxMessage
 
     public Guid EventId { get; private set; }
 
+    public string EventType { get; private set; } = null!;
+
     public string PayloadJson { get; private set; } = null!;
 
     public WorkflowInboxStatus Status { get; private set; }
@@ -38,9 +40,11 @@ public sealed class WorkflowInboxMessage
 
     public static WorkflowInboxMessage Create(
         Guid eventId,
+        string eventType,
         string payloadJson,
         DateTimeOffset receivedAtUtc)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventType);
         ArgumentException.ThrowIfNullOrWhiteSpace(payloadJson);
 
         if (eventId == Guid.Empty)
@@ -51,6 +55,7 @@ public sealed class WorkflowInboxMessage
         return new WorkflowInboxMessage
         {
             EventId = eventId,
+            EventType = eventType,
             PayloadJson = payloadJson,
             Status = WorkflowInboxStatus.Pending,
             ReceivedAtUtc = receivedAtUtc,
