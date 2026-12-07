@@ -15,6 +15,10 @@ public sealed class WorkflowInboxMessageConfig : IEntityTypeConfiguration<Workfl
         builder.Property(x => x.EventId)
             .IsRequired();
 
+        builder.Property(x => x.EventType)
+            .HasMaxLength(100)
+            .IsRequired();
+
         builder.Property(x => x.PayloadJson)
             .HasColumnType("nvarchar(max)")
             .IsRequired();
