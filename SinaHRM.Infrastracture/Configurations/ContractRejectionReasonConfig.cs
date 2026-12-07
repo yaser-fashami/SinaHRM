@@ -10,6 +10,7 @@ public sealed class ContractRejectionReasonConfig : IEntityTypeConfiguration<Con
     {
         builder.ToTable("ContractRejectionReasons", "Contract");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.CreatedAt).IsRequired().HasDefaultValueSql("SYSDATETIME()");
         builder.Property(x => x.Code).HasMaxLength(100).IsRequired();
         builder.Property(x => x.Title).HasMaxLength(250).IsRequired();
         builder.Property(x => x.IsActive).IsRequired();
