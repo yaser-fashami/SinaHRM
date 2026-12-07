@@ -113,7 +113,7 @@ public sealed class WorkflowEngineHttpClientTests
     private static WorkflowEngineHttpClient CreateClient(
         HttpMessageHandler handler,
         IConfiguration configuration,
-        string environmentName = Environments.Development)
+        string environmentName = "Development")
     {
         var httpClient = new HttpClient(handler);
         return new WorkflowEngineHttpClient(
