@@ -29,6 +29,8 @@ public class SinaHRMDbContext : DbContext
     public DbSet<EmploymentContractFinancialItem> EmploymentContractFinancialItems { get; set; }
     public DbSet<FinancialItemCoefficient> FinancialItemCoefficients { get; set; }
     public DbSet<WorkflowInboxMessage> WorkflowInboxMessages { get; set; }
+    public DbSet<ContractRejectionReason> ContractRejectionReasons { get; set; }
+    public DbSet<EmploymentContractRejection> EmploymentContractRejections { get; set; }
     #endregion
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -54,6 +56,8 @@ public class SinaHRMDbContext : DbContext
         modelBuilder.ApplyConfiguration(new EmploymentContractFinancialItemConfig());
         modelBuilder.ApplyConfiguration(new FinancialItemCoefficientConfig());
         modelBuilder.ApplyConfiguration(new WorkflowInboxMessageConfig());
+        modelBuilder.ApplyConfiguration(new ContractRejectionReasonConfig());
+        modelBuilder.ApplyConfiguration(new EmploymentContractRejectionConfig());
 
     }
 }
