@@ -48,7 +48,6 @@ public sealed class EmploymentContractRejection : BaseEntity<int>
         {
             EmploymentContractId = contractId,
             RejectionReasonId = reason.Id,
-            RejectionReason = reason,
             OtherReasonText = normalizedOtherText,
             WorkflowInstanceId = workflowInstanceId
         };
