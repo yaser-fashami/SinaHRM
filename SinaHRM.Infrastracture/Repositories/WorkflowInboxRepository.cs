@@ -348,7 +348,10 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
         => _dbContext.WorkflowInboxMessages.AsNoTracking().SingleOrDefaultAsync(x => x.EventId == eventId, cancellationToken);
 
     private static WorkflowInboxRecordOutcome ComparePayload(WorkflowInboxMessage existing, WorkflowInboxMessage incoming)
-        => string.Equals(existing.PayloadJson, incoming.PayloadJson, StringComparison.Ordinal) ? WorkflowInboxRecordOutcome.Duplicate : WorkflowInboxRecordOutcome.Conflict;
+        => string.Equals(existing.EventType, incoming.EventType, StringComparison.Ordinal) &&
+           string.Equals(existing.PayloadJson, incoming.PayloadJson, StringComparison.Ordinal)
+            ? WorkflowInboxRecordOutcome.Duplicate
+            : WorkflowInboxRecordOutcome.Conflict;
 
     private static void ValidateClaimArguments(int batchSize, DateTimeOffset nowUtc, DateTimeOffset leaseExpiresAtUtc, int maxAttempts)
     {
