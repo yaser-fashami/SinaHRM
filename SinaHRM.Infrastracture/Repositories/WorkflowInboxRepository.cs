@@ -88,6 +88,138 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
         return affected == 1;
     }
 
+    public async Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
+        int contractId,
+        Guid workflowInstanceId,
+        DateTimeOffset rejectedAtUtc,
+        Guid rejectedByUserId,
+        Guid eventId,
+        Guid leaseToken,
+        DateTimeOffset processedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0) throw new ArgumentOutOfRangeException(nameof(contractId));
+        if (workflowInstanceId == Guid.Empty) throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (rejectedByUserId == Guid.Empty) throw new ArgumentException("RejectedByUserId is required.", nameof(rejectedByUserId));
+        ValidateLease(eventId, leaseToken, processedAtUtc);
+        EnsureUtc(rejectedAtUtc, nameof(rejectedAtUtc));
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var contract = await _dbContext.EmploymentContracts
+            .AsNoTracking()
+            .Where(x => x.Id == contractId && !x.IsDelete)
+            .Select(x => new { x.WorkflowInstanceId, x.Status })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var rejection = await _dbContext.EmploymentContractRejections
+            .AsNoTracking()
+            .Include(x => x.RejectionReason)
+            .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId, cancellationToken);
+
+        var validPendingRejection = contract?.WorkflowInstanceId == workflowInstanceId
+            && contract.Status == EmploymentContractStatus.PendingSignature
+            && rejection is not null
+            && rejection.WorkflowInstanceId == workflowInstanceId
+            && rejection.RejectedAtUtc is null
+            && rejection.RejectedByUserId is null
+            && rejection.RejectionReason.IsActive
+            && (rejection.RejectionReason.IsOther
+                ? !string.IsNullOrWhiteSpace(rejection.OtherReasonText)
+                : rejection.OtherReasonText is null);
+
+        if (!validPendingRejection)
+        {
+            if (contract?.WorkflowInstanceId == workflowInstanceId
+                && contract.Status == EmploymentContractStatus.Rejected
+                && rejection?.WorkflowInstanceId == workflowInstanceId
+                && rejection.RejectedAtUtc is not null
+                && rejection.RejectedByUserId == rejectedByUserId)
+            {
+                var alreadyProcessed = await MarkRejectionInboxProcessedAsync(
+                    eventId, leaseToken, processedAtUtc, cancellationToken);
+                if (!alreadyProcessed)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return WorkflowInboxRejectionOutcome.LeaseLost;
+                }
+                await transaction.CommitAsync(cancellationToken);
+                return WorkflowInboxRejectionOutcome.AlreadyRejected;
+            }
+
+            var deadLettered = await MarkRejectionInboxDeadLetterAsync(
+                eventId, leaseToken, "No matching valid pending contract rejection was found.", processedAtUtc, cancellationToken);
+            if (!deadLettered)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return WorkflowInboxRejectionOutcome.LeaseLost;
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return WorkflowInboxRejectionOutcome.InvalidContractState;
+        }
+
+        var rejectionUpdated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE [Contract].[EmploymentContractRejections]
+            SET [RejectedAtUtc] = {rejectedAtUtc}, [RejectedByUserId] = {rejectedByUserId},
+                [ModifiedAt] = {processedAtUtc}
+            WHERE [EmploymentContractId] = {contractId}
+                AND [WorkflowInstanceId] = {workflowInstanceId}
+                AND [RejectedAtUtc] IS NULL
+                AND [RejectedByUserId] IS NULL;
+            """, cancellationToken);
+
+        if (rejectionUpdated != 1)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return WorkflowInboxRejectionOutcome.LeaseLost;
+        }
+
+        var contractUpdated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE [Contract].[EmploymentContracts]
+            SET [Status] = N'Rejected'
+            WHERE [Id] = {contractId}
+                AND [WorkflowInstanceId] = {workflowInstanceId}
+                AND [Status] = N'PendingSignature'
+                AND [IsDelete] = 0;
+            """, cancellationToken);
+
+        if (contractUpdated != 1)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return WorkflowInboxRejectionOutcome.LeaseLost;
+        }
+
+        var processed = await MarkRejectionInboxProcessedAsync(eventId, leaseToken, processedAtUtc, cancellationToken);
+        if (!processed)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return WorkflowInboxRejectionOutcome.LeaseLost;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return WorkflowInboxRejectionOutcome.Processed;
+    }
+
+    private Task<int> MarkRejectionInboxProcessedAsync(
+        Guid eventId, Guid leaseToken, DateTimeOffset processedAtUtc, CancellationToken cancellationToken)
+        => _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE [Integration].[WorkflowInboxMessages]
+            SET [Status] = N'Processed', [ProcessedAtUtc] = {processedAtUtc},
+                [LeaseToken] = NULL, [LeaseExpiresAtUtc] = NULL, [LastError] = NULL
+            WHERE [EventId] = {eventId} AND [LeaseToken] = {leaseToken}
+                AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > SYSUTCDATETIME();
+            """, cancellationToken);
+
+    private Task<int> MarkRejectionInboxDeadLetterAsync(
+        Guid eventId, Guid leaseToken, string error, DateTimeOffset deadLetterAtUtc, CancellationToken cancellationToken)
+        => _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE [Integration].[WorkflowInboxMessages]
+            SET [Status] = N'DeadLetter', [LastError] = {error}, [DeadLetterAtUtc] = {deadLetterAtUtc},
+                [LeaseToken] = NULL, [LeaseExpiresAtUtc] = NULL
+            WHERE [EventId] = {eventId} AND [LeaseToken] = {leaseToken}
+                AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > SYSUTCDATETIME();
+            """, cancellationToken);
+
     public async Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
         int contractId,
         Guid workflowInstanceId,
