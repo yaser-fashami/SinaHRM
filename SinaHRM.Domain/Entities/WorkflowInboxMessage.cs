@@ -40,6 +40,12 @@ public sealed class WorkflowInboxMessage
 
     public static WorkflowInboxMessage Create(
         Guid eventId,
+        string payloadJson,
+        DateTimeOffset receivedAtUtc)
+        => Create(eventId, "workflow.completed.v1", payloadJson, receivedAtUtc);
+
+    public static WorkflowInboxMessage Create(
+        Guid eventId,
         string eventType,
         string payloadJson,
         DateTimeOffset receivedAtUtc)
