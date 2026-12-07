@@ -304,17 +304,6 @@ public sealed class WorkflowInboxProcessorTests
             Guid leaseToken,
             DateTimeOffset processedAtUtc,
             CancellationToken cancellationToken)
-            => Task.FromResult(WorkflowInboxRejectionOutcome.Processed);
-
-        public Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
-            int contractId,
-            Guid workflowInstanceId,
-            DateTimeOffset rejectedAtUtc,
-            Guid rejectedByUserId,
-            Guid eventId,
-            Guid leaseToken,
-            DateTimeOffset processedAtUtc,
-            CancellationToken cancellationToken)
         {
             ProcessRejectionCalls++;
             ContractId = contractId;
