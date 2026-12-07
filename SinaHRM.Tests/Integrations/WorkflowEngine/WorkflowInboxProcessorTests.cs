@@ -13,6 +13,41 @@ public sealed class WorkflowInboxProcessorTests
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public async Task ProcessAsync_ValidRejection_ShouldForwardValidatedFieldsToRepository()
+    {
+        var eventId = Guid.NewGuid();
+        var workflowInstanceId = Guid.NewGuid();
+        var rejectedByUserId = Guid.NewGuid();
+        var leaseToken = Guid.NewGuid();
+        var rejectedAt = new DateTimeOffset(2026, 12, 1, 10, 30, 0, TimeSpan.Zero);
+        var processedAt = rejectedAt.AddMinutes(2);
+        var repository = new FakeWorkflowInboxRepository();
+        var processor = new WorkflowInboxProcessor(repository);
+        var message = CreateLeasedMessage(eventId, leaseToken, Serialize(new WorkflowRejectedEvent
+        {
+            EventId = eventId,
+            WorkflowInstanceId = workflowInstanceId,
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            RejectedAtUtc = rejectedAt,
+            RejectedByUserId = rejectedByUserId
+        }), "workflow.rejected.v1");
+
+        var outcome = await processor.ProcessAsync(message, processedAt, CancellationToken.None);
+
+        Assert.Equal(WorkflowInboxCompletionOutcome.Rejected, outcome);
+        Assert.Equal(1, repository.ProcessRejectionCalls);
+        Assert.Equal(123, repository.ContractId);
+        Assert.Equal(workflowInstanceId, repository.WorkflowInstanceId);
+        Assert.Equal(rejectedAt, repository.RejectedAtUtc);
+        Assert.Equal(rejectedByUserId, repository.RejectedByUserId);
+        Assert.Equal(eventId, repository.EventId);
+        Assert.Equal(leaseToken, repository.LeaseToken);
+        Assert.Equal(processedAt, repository.ProcessedAtUtc);
+        Assert.Equal(0, repository.DeadLetterCalls);
+    }
+
+    [Fact]
     public async Task ProcessAsync_ValidCompletion_ShouldForwardValidatedFieldsToRepository()
     {
         var eventId = Guid.NewGuid();
@@ -204,9 +239,10 @@ public sealed class WorkflowInboxProcessorTests
     private static string Serialize(WorkflowCompletedEvent completion)
         => JsonSerializer.Serialize(completion, JsonOptions);
 
-    private static WorkflowInboxMessage CreateLeasedMessage(Guid eventId, Guid leaseToken, string payload)
+    private static WorkflowInboxMessage CreateLeasedMessage(
+        Guid eventId, Guid leaseToken, string payload, string eventType = "workflow.completed.v1")
     {
-        var message = WorkflowInboxMessage.Create(eventId, payload, DateTimeOffset.UtcNow);
+        var message = WorkflowInboxMessage.Create(eventId, eventType, payload, DateTimeOffset.UtcNow);
         typeof(WorkflowInboxMessage)
             .GetProperty(nameof(WorkflowInboxMessage.LeaseToken), BindingFlags.Instance | BindingFlags.Public)!
             .SetValue(message, leaseToken);
@@ -218,6 +254,9 @@ public sealed class WorkflowInboxProcessorTests
         public bool DeadLetterResult { get; set; } = true;
         public int DeadLetterCalls { get; private set; }
         public int ProcessCompletionCalls { get; private set; }
+        public int ProcessRejectionCalls { get; private set; }
+        public Guid RejectedByUserId { get; private set; }
+        public DateTimeOffset RejectedAtUtc { get; private set; }
         public string? DeadLetterError { get; private set; }
         public int ContractId { get; private set; }
         public Guid WorkflowInstanceId { get; private set; }
@@ -266,6 +305,27 @@ public sealed class WorkflowInboxProcessorTests
             DateTimeOffset processedAtUtc,
             CancellationToken cancellationToken)
             => Task.FromResult(WorkflowInboxRejectionOutcome.Processed);
+
+        public Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            DateTimeOffset rejectedAtUtc,
+            Guid rejectedByUserId,
+            Guid eventId,
+            Guid leaseToken,
+            DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+        {
+            ProcessRejectionCalls++;
+            ContractId = contractId;
+            WorkflowInstanceId = workflowInstanceId;
+            RejectedAtUtc = rejectedAtUtc;
+            RejectedByUserId = rejectedByUserId;
+            EventId = eventId;
+            LeaseToken = leaseToken;
+            ProcessedAtUtc = processedAtUtc;
+            return Task.FromResult(WorkflowInboxRejectionOutcome.Processed);
+        }
 
         public Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
             int contractId,
