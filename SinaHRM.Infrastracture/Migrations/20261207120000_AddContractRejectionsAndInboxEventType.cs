@@ -52,7 +52,7 @@ public partial class AddContractRejectionsAndInboxEventType : Migration
                 IsActive = table.Column<bool>(type: "bit", nullable: false),
                 IsOther = table.Column<bool>(type: "bit", nullable: false),
                 DisplayOrder = table.Column<int>(type: "int", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false, defaultValueSql: "SYSDATETIME()"),
                 createdById = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
                 ModifiedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 ModifiedById = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
