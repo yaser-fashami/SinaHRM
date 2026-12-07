@@ -13,6 +13,16 @@ public interface IWorkflowInboxRepository
     Task<bool> ReplayDeadLetterAsync(Guid eventId, DateTimeOffset replayedAtUtc, CancellationToken cancellationToken);
     Task<int> ReapExpiredLeasesAsync(int batchSize, int maxAttempts, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 
+    Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
+        int contractId,
+        Guid workflowInstanceId,
+        DateTimeOffset rejectedAtUtc,
+        Guid rejectedByUserId,
+        Guid eventId,
+        Guid leaseToken,
+        DateTimeOffset processedAtUtc,
+        CancellationToken cancellationToken);
+
     Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
         int contractId,
         Guid workflowInstanceId,
