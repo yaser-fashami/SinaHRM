@@ -236,8 +236,8 @@ public sealed class WorkflowInboxProcessorTests
         CompletedAtUtc = DateTimeOffset.UtcNow
     };
 
-    private static string Serialize(WorkflowCompletedEvent completion)
-        => JsonSerializer.Serialize(completion, JsonOptions);
+    private static string Serialize<T>(T value)
+        => JsonSerializer.Serialize(value, JsonOptions);
 
     private static WorkflowInboxMessage CreateLeasedMessage(
         Guid eventId, Guid leaseToken, string payload, string eventType = "workflow.completed.v1")
