@@ -117,7 +117,8 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             .Include(x => x.RejectionReason)
             .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId, cancellationToken);
 
-        var validPendingRejection = contract?.WorkflowInstanceId == workflowInstanceId
+        var validPendingRejection = contract is not null
+            && contract.WorkflowInstanceId == workflowInstanceId
             && contract.Status is (EmploymentContractStatus.Draft or EmploymentContractStatus.PendingSignature)
             && rejection is not null
             && rejection.WorkflowInstanceId == workflowInstanceId
@@ -134,7 +135,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                 && contract.Status == EmploymentContractStatus.Rejected
                 && rejection?.WorkflowInstanceId == workflowInstanceId
                 && rejection.RejectedAtUtc is not null
-                && rejection.RejectedByUserId == rejectedByUserId)
+                && rejection.RejectedByUserId is not null)
             {
                 var alreadyProcessed = await MarkRejectionInboxProcessedAsync(
                     eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
