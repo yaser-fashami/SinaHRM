@@ -8,17 +8,51 @@ namespace SinaHRM.Domain.Entities;
 /// </summary>
 public sealed class EmploymentContractRejection : BaseEntity<int>
 {
-    public int EmploymentContractId { get; set; }
-    public EmploymentContract EmploymentContract { get; set; } = null!;
+    public int EmploymentContractId { get; private set; }
+    public EmploymentContract EmploymentContract { get; private set; } = null!;
 
-    public int RejectionReasonId { get; set; }
-    public ContractRejectionReason RejectionReason { get; set; } = null!;
+    public int RejectionReasonId { get; private set; }
+    public ContractRejectionReason RejectionReason { get; private set; } = null!;
 
-    public string? OtherReasonText { get; set; }
-    public Guid WorkflowInstanceId { get; set; }
+    public string? OtherReasonText { get; private set; }
+    public Guid WorkflowInstanceId { get; private set; }
 
     public DateTimeOffset? RejectedAtUtc { get; private set; }
     public Guid? RejectedByUserId { get; private set; }
+
+    private EmploymentContractRejection() { }
+
+    public static EmploymentContractRejection CreatePending(
+        int contractId,
+        ContractRejectionReason reason,
+        string? otherReasonText,
+        Guid workflowInstanceId)
+    {
+        if (contractId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(contractId));
+        ArgumentNullException.ThrowIfNull(reason);
+        if (reason.Id <= 0 || !reason.IsActive)
+            throw new InvalidOperationException("The selected rejection reason must be active.");
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+
+        var normalizedOtherText = string.IsNullOrWhiteSpace(otherReasonText) ? null : otherReasonText.Trim();
+        if (reason.IsOther && normalizedOtherText is null)
+            throw new ArgumentException("OtherReasonText is required when the Other reason is selected.", nameof(otherReasonText));
+        if (!reason.IsOther && normalizedOtherText is not null)
+            throw new ArgumentException("OtherReasonText is only allowed when the Other reason is selected.", nameof(otherReasonText));
+        if (normalizedOtherText?.Length > 2000)
+            throw new ArgumentOutOfRangeException(nameof(otherReasonText), "OtherReasonText cannot exceed 2000 characters.");
+
+        return new EmploymentContractRejection
+        {
+            EmploymentContractId = contractId,
+            RejectionReasonId = reason.Id,
+            RejectionReason = reason,
+            OtherReasonText = normalizedOtherText,
+            WorkflowInstanceId = workflowInstanceId
+        };
+    }
 
     public void Complete(Guid workflowInstanceId, DateTimeOffset rejectedAtUtc, Guid rejectedByUserId)
     {
