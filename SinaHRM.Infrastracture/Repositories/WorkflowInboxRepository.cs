@@ -131,7 +131,8 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
 
         if (!validPendingRejection)
         {
-            if (contract?.WorkflowInstanceId == workflowInstanceId
+            if (contract is not null
+                && contract.WorkflowInstanceId == workflowInstanceId
                 && contract.Status == EmploymentContractStatus.Rejected
                 && rejection is not null
                 && rejection.WorkflowInstanceId == workflowInstanceId
@@ -257,7 +258,8 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                 .Select(x => new { x.WorkflowInstanceId, x.Status, x.SignatureCompletedAtUtc })
                 .SingleOrDefaultAsync(cancellationToken);
 
-            if (contract?.WorkflowInstanceId == workflowInstanceId &&
+            if (contract is not null &&
+                contract.WorkflowInstanceId == workflowInstanceId &&
                 (contract.Status == EmploymentContractStatus.Rejected ||
                  (contract.SignatureCompletedAtUtc is not null &&
                   (contract.Status == EmploymentContractStatus.Signed || contract.Status == EmploymentContractStatus.Active))))
