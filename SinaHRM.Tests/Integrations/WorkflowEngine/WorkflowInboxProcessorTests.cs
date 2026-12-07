@@ -256,6 +256,17 @@ public sealed class WorkflowInboxProcessorTests
         public Task<int> ReapExpiredLeasesAsync(int batchSize, int maxAttempts, DateTimeOffset nowUtc, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<WorkflowInboxRejectionOutcome> ProcessRejectionAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            DateTimeOffset rejectedAtUtc,
+            Guid rejectedByUserId,
+            Guid eventId,
+            Guid leaseToken,
+            DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+            => Task.FromResult(WorkflowInboxRejectionOutcome.Processed);
+
         public Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
             int contractId,
             Guid workflowInstanceId,
