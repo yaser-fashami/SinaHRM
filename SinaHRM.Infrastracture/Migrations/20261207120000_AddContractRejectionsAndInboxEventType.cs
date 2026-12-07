@@ -76,7 +76,7 @@ public partial class AddContractRejectionsAndInboxEventType : Migration
                 WorkflowInstanceId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 RejectedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 RejectedByUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false, defaultValueSql: "SYSDATETIME()"),
                 createdById = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
                 ModifiedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                 ModifiedById = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: true),
