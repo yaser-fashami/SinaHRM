@@ -132,8 +132,23 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
         if (!validPendingRejection)
         {
             if (contract?.WorkflowInstanceId == workflowInstanceId
+                && contract.Status is (EmploymentContractStatus.Signed or EmploymentContractStatus.Active))
+            {
+                var ignoredCompletionConflict = await MarkRejectionInboxProcessedAsync(
+                    eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
+                if (!ignoredCompletionConflict)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return WorkflowInboxRejectionOutcome.LeaseLost;
+                }
+                await transaction.CommitAsync(cancellationToken);
+                return WorkflowInboxRejectionOutcome.AlreadyRejected;
+            }
+
+            if (contract?.WorkflowInstanceId == workflowInstanceId
                 && contract.Status == EmploymentContractStatus.Rejected
-                && rejection?.WorkflowInstanceId == workflowInstanceId
+                && rejection is not null
+                && rejection.WorkflowInstanceId == workflowInstanceId
                 && rejection.RejectedAtUtc is not null
                 && rejection.RejectedByUserId is not null)
             {
@@ -180,7 +195,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             SET [Status] = N'Rejected'
             WHERE [Id] = {contractId}
                 AND [WorkflowInstanceId] = {workflowInstanceId}
-                AND [Status] = N'PendingSignature'
+                AND [Status] IN (N'Draft', N'PendingSignature')
                 AND [IsDelete] = 0;
             """, cancellationToken);
 
