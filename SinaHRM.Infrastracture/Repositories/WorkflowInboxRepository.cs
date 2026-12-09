@@ -119,7 +119,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
 
         var validPendingRejection = contract is not null
             && contract.WorkflowInstanceId == workflowInstanceId
-            && contract.Status is (EmploymentContractStatus.Draft or EmploymentContractStatus.PendingSignature)
+            && contract.Status is (EmploymentContractStatus.InWorkflow or EmploymentContractStatus.PendingSignature)
             && rejection is not null
             && rejection.WorkflowInstanceId == workflowInstanceId
             && rejection.RejectedAtUtc is null
