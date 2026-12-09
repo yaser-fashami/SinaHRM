@@ -87,7 +87,7 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
                 x.Id == contractId &&
                 !x.IsDelete &&
                 x.Status == EmploymentContractStatus.Draft &&
-                x.WorkflowInstanceId == null)
+                (x.WorkflowInstanceId == null || x.WorkflowInstanceId == workflowInstanceId))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(x => x.WorkflowInstanceId, (Guid?)workflowInstanceId)
