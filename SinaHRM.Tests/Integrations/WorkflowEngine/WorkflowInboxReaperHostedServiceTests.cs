@@ -212,6 +212,12 @@ public sealed class WorkflowInboxReaperHostedServiceTests
             DateTimeOffset processedAtUtc, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
+            int contractId, Guid workflowInstanceId, string currentNodeCode,
+            Guid eventId, Guid leaseToken, DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
             int contractId, Guid workflowInstanceId, DateTimeOffset completedAtUtc,
             Guid eventId, Guid leaseToken, DateTimeOffset processedAtUtc,
