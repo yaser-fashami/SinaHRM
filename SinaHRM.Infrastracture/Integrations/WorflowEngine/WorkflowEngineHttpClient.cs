@@ -30,35 +30,9 @@ public sealed class WorkflowEngineHttpClient : IWorkflowEngineGateway
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var baseUrl = _configuration["WorkflowIntegration:WorkflowEngine:BaseUrl"];
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
-            (baseUri.Scheme != Uri.UriSchemeHttps && !_environment.IsDevelopment()))
-        {
-            throw new InvalidOperationException(
-                "A valid HTTPS WorkflowIntegration:WorkflowEngine:BaseUrl must be configured.");
-        }
-
-        using var message = new HttpRequestMessage(
+        using var message = CreateAuthenticatedRequest(
             HttpMethod.Post,
-            new Uri(baseUri, "/api/v1/workflows/start"));
-
-        if (_environment.IsDevelopment())
-        {
-            var developmentToken = _configuration["Authentication:DevelopmentBearerToken"];
-            if (string.IsNullOrWhiteSpace(developmentToken))
-            {
-                throw new InvalidOperationException(
-                    "Authentication:DevelopmentBearerToken must be configured for Development WorkflowEngine calls.");
-            }
-
-            message.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", developmentToken);
-        }
-        else
-        {
-            throw new NotSupportedException(
-                "Production WorkflowEngine service authentication is not configured. Implement the approved service-to-service JWT/client-credentials flow before enabling this integration.");
-        }
+            "/api/v1/workflows/start");
 
         message.Content = JsonContent.Create(request);
 
@@ -76,5 +50,70 @@ public sealed class WorkflowEngineHttpClient : IWorkflowEngineGateway
             throw new InvalidOperationException("WorkflowEngine returned an invalid start response.");
 
         return result.Id;
+    }
+
+    public async Task ExecuteActionAsync(
+        Guid workflowInstanceId,
+        ExecuteWorkflowActionRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (request.TaskId == Guid.Empty)
+            throw new ArgumentException("TaskId is required.", nameof(request));
+        if (request.ActorUserId == Guid.Empty)
+            throw new ArgumentException("ActorUserId is required.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.Action))
+            throw new ArgumentException("Action is required.", nameof(request));
+
+        using var message = CreateAuthenticatedRequest(
+            HttpMethod.Post,
+            $"/api/v1/workflows/{workflowInstanceId:D}/actions");
+
+        message.Content = JsonContent.Create(request);
+
+        using var response = await _httpClient.SendAsync(
+            message,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    private HttpRequestMessage CreateAuthenticatedRequest(HttpMethod method, string relativePath)
+    {
+        var baseUrl = _configuration["WorkflowIntegration:WorkflowEngine:BaseUrl"];
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri) ||
+            (baseUri.Scheme != Uri.UriSchemeHttps && !_environment.IsDevelopment()))
+        {
+            throw new InvalidOperationException(
+                "A valid HTTPS WorkflowIntegration:WorkflowEngine:BaseUrl must be configured.");
+        }
+
+        var message = new HttpRequestMessage(method, new Uri(baseUri, relativePath));
+
+        if (_environment.IsDevelopment())
+        {
+            var developmentToken = _configuration["Authentication:DevelopmentBearerToken"];
+            if (string.IsNullOrWhiteSpace(developmentToken))
+            {
+                message.Dispose();
+                throw new InvalidOperationException(
+                    "Authentication:DevelopmentBearerToken must be configured for Development WorkflowEngine calls.");
+            }
+
+            message.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", developmentToken);
+        }
+        else
+        {
+            message.Dispose();
+            throw new NotSupportedException(
+                "Production WorkflowEngine service authentication is not configured. Implement the approved service-to-service JWT/client-credentials flow before enabling this integration.");
+        }
+
+        return message;
     }
 }
