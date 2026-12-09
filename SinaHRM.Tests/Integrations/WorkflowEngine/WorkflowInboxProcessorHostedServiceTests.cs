@@ -201,7 +201,8 @@ public sealed class WorkflowInboxProcessorHostedServiceTests
 
         public async ValueTask DisposeAsync()
         {
-            await _service.DisposeAsync();
+            await _service.StopAsync(CancellationToken.None);
+            _service.Dispose();
             await _serviceProvider.DisposeAsync();
         }
     }
