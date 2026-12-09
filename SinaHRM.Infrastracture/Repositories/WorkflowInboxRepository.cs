@@ -238,6 +238,116 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
                 AND [Status] = N'Processing' AND [LeaseExpiresAtUtc] > SYSUTCDATETIME();
             """, cancellationToken);
 
+    public async Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
+        int contractId,
+        Guid workflowInstanceId,
+        string currentNodeCode,
+        Guid eventId,
+        Guid leaseToken,
+        DateTimeOffset processedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0) throw new ArgumentOutOfRangeException(nameof(contractId));
+        if (workflowInstanceId == Guid.Empty) throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(currentNodeCode);
+        if (currentNodeCode.Length > 100) throw new ArgumentOutOfRangeException(nameof(currentNodeCode));
+        ValidateLease(eventId, leaseToken, processedAtUtc);
+
+        if (currentNodeCode is not ("MANAGER_APPROVAL" or "CEO_APPROVAL" or "SIGN"))
+        {
+            var invalidStage = await MoveToDeadLetterAsync(
+                eventId, leaseToken, "Workflow stage code is not part of the EmploymentContract approval workflow.", cancellationToken);
+            return invalidStage
+                ? WorkflowInboxStageChangeOutcome.InvalidContractState
+                : WorkflowInboxStageChangeOutcome.LeaseLost;
+        }
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var contract = await _dbContext.EmploymentContracts
+            .AsNoTracking()
+            .Where(x => x.Id == contractId && !x.IsDelete)
+            .Select(x => new { x.WorkflowInstanceId, x.Status })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (contract is null || contract.WorkflowInstanceId != workflowInstanceId)
+        {
+            var deadLettered = await MarkRejectionInboxDeadLetterAsync(
+                eventId, leaseToken, contract is null
+                    ? "Employment contract was not found."
+                    : "WorkflowInstanceId does not match the employment contract.",
+                processedAtUtc, cancellationToken);
+            if (deadLettered != 1)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return WorkflowInboxStageChangeOutcome.LeaseLost;
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return WorkflowInboxStageChangeOutcome.InvalidContractState;
+        }
+
+        if (contract.Status is EmploymentContractStatus.Rejected
+            or EmploymentContractStatus.Signed
+            or EmploymentContractStatus.Active
+            or EmploymentContractStatus.Cancelled
+            or EmploymentContractStatus.Expired
+            or EmploymentContractStatus.PendingSignature)
+        {
+            var staleProcessed = await MarkRejectionInboxProcessedAsync(
+                eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
+            if (!staleProcessed)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return WorkflowInboxStageChangeOutcome.LeaseLost;
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return WorkflowInboxStageChangeOutcome.AlreadyAdvanced;
+        }
+
+        if (contract.Status != EmploymentContractStatus.InWorkflow)
+        {
+            var deadLettered = await MarkRejectionInboxDeadLetterAsync(
+                eventId, leaseToken, "Employment contract is not in InWorkflow state.",
+                processedAtUtc, cancellationToken);
+            if (deadLettered != 1)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return WorkflowInboxStageChangeOutcome.LeaseLost;
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return WorkflowInboxStageChangeOutcome.InvalidContractState;
+        }
+
+        if (string.Equals(currentNodeCode, "SIGN", StringComparison.Ordinal))
+        {
+            var changed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE [Contract].[EmploymentContracts]
+                SET [Status] = N'PendingSignature'
+                WHERE [Id] = {contractId}
+                    AND [WorkflowInstanceId] = {workflowInstanceId}
+                    AND [Status] = N'InWorkflow'
+                    AND [IsDelete] = 0;
+                """, cancellationToken);
+
+            if (changed != 1)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return WorkflowInboxStageChangeOutcome.LeaseLost;
+            }
+        }
+
+        var processed = await MarkRejectionInboxProcessedAsync(
+            eventId, leaseToken, processedAtUtc, cancellationToken) == 1;
+        if (!processed)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return WorkflowInboxStageChangeOutcome.LeaseLost;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return WorkflowInboxStageChangeOutcome.Processed;
+    }
+
     public async Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
         int contractId,
         Guid workflowInstanceId,
