@@ -110,6 +110,73 @@ public sealed class WorkflowEngineHttpClientTests
             () => client.StartAsync(CreateRequest(), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ExecuteActionAsync_Development_ShouldSendExpectedRequest()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+
+        var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            capturedRequest = request;
+            capturedBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        await client.ExecuteActionAsync(
+            workflowInstanceId,
+            new ExecuteWorkflowActionRequest
+            {
+                TaskId = taskId,
+                Action = "Reject",
+                ActorUserId = actorUserId
+            },
+            CancellationToken.None);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal(HttpMethod.Post, capturedRequest.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflows/{workflowInstanceId:D}/actions",
+            capturedRequest.RequestUri!.ToString());
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("test-token", capturedRequest.Headers.Authorization.Parameter);
+
+        using var body = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(taskId, body.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal("Reject", body.RootElement.GetProperty("action").GetString());
+        Assert.Equal(actorUserId, body.RootElement.GetProperty("actorUserId").GetGuid());
+        Assert.False(body.RootElement.TryGetProperty("rejectionReason", out _));
+    }
+
+    [Fact]
+    public async Task ExecuteActionAsync_EmptyActorUserId_ShouldThrowBeforeSendingRequest()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("The HTTP handler must not be called."));
+
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.ExecuteActionAsync(
+                Guid.NewGuid(),
+                new ExecuteWorkflowActionRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = "Reject",
+                    ActorUserId = Guid.Empty
+                },
+                CancellationToken.None));
+    }
+
     private static WorkflowEngineHttpClient CreateClient(
         HttpMessageHandler handler,
         IConfiguration configuration,
