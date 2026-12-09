@@ -7,6 +7,11 @@ public interface IWorkflowEngineGateway
     Task<Guid> StartAsync(
         StartContractWorkflowRequest request,
         CancellationToken cancellationToken);
+
+    Task ExecuteActionAsync(
+        Guid workflowInstanceId,
+        ExecuteWorkflowActionRequest request,
+        CancellationToken cancellationToken);
 }
 
 public interface IContractWorkflowService
