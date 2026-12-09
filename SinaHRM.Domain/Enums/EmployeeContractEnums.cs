@@ -29,7 +29,11 @@ public enum EmploymentContractStatus : byte
     /// <summary>
     /// برگشت داده شده
     /// </summary>
-    Rejected = 7
+    Rejected = 7,
+    /// <summary>
+    /// در جریان گردش کار و پیش از رسیدن به مرحله امضا
+    /// </summary>
+    InWorkflow = 8
 }
 
 public enum EmploymentContractType : byte
