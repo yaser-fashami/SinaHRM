@@ -125,6 +125,53 @@ public sealed class WorkflowCallbacksController : ControllerBase
         }
     }
 
+    [HttpPost("stage-changed")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ReceiveStageChangedAsync(
+        [FromBody] WorkflowStageChangedEvent message,
+        CancellationToken cancellationToken)
+    {
+        if (!_environment.IsDevelopment())
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Workflow callback authentication is not configured for this environment.");
+        }
+
+        if (!HasValidDevelopmentBearerToken())
+            return Unauthorized();
+
+        try
+        {
+            var outcome = await _inboxService.RecordStageChangedAsync(message, cancellationToken);
+            return outcome switch
+            {
+                WorkflowInboxRecordOutcome.Accepted => Accepted(),
+                WorkflowInboxRecordOutcome.Duplicate => Accepted(),
+                WorkflowInboxRecordOutcome.Conflict => Conflict(new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "EventId payload conflict",
+                    Detail = "The EventId has already been recorded with a different payload."
+                }),
+                _ => StatusCode(StatusCodes.Status500InternalServerError)
+            };
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid workflow stage-change callback",
+                Detail = exception.Message
+            });
+        }
+    }
+
     private bool HasValidDevelopmentBearerToken()
     {
         var expectedToken = _configuration["Authentication:DevelopmentBearerToken"];
