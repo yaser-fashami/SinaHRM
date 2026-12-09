@@ -270,6 +270,16 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             .Select(x => new { x.WorkflowInstanceId, x.Status })
             .SingleOrDefaultAsync(cancellationToken);
 
+        if (contract is not null &&
+            contract.Status == EmploymentContractStatus.Draft &&
+            contract.WorkflowInstanceId is null)
+        {
+            // WorkflowEngine may publish the first stage immediately after Start.
+            // Keep the Inbox message retryable until SinaHRM persists the returned instance id.
+            throw new InvalidOperationException(
+                "Workflow instance association has not yet been persisted on the employment contract.");
+        }
+
         if (contract is null || contract.WorkflowInstanceId != workflowInstanceId)
         {
             var deadLettered = await MarkRejectionInboxDeadLetterAsync(
