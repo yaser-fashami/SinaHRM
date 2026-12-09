@@ -23,6 +23,15 @@ public interface IWorkflowInboxRepository
         DateTimeOffset processedAtUtc,
         CancellationToken cancellationToken);
 
+    Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
+        int contractId,
+        Guid workflowInstanceId,
+        string currentNodeCode,
+        Guid eventId,
+        Guid leaseToken,
+        DateTimeOffset processedAtUtc,
+        CancellationToken cancellationToken);
+
     Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
         int contractId,
         Guid workflowInstanceId,
