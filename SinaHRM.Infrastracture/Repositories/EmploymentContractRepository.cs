@@ -106,6 +106,7 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
                                             .AnyAsync(x =>
                                                 x.EmployeeId == contract.EmployeeId &&
                                                 (x.Status == EmploymentContractStatus.Draft ||
+                                                 x.Status == EmploymentContractStatus.InWorkflow ||
                                                  x.Status == EmploymentContractStatus.PendingSignature ||
                                                  x.Status == EmploymentContractStatus.Signed ||
                                                  x.Status == EmploymentContractStatus.Rejected),
