@@ -287,6 +287,16 @@ public sealed class WorkflowInboxProcessorHostedServiceTests
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            string currentNodeCode,
+            Guid eventId,
+            Guid leaseToken,
+            DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public async Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
             int contractId,
             Guid workflowInstanceId,
