@@ -51,6 +51,36 @@ public sealed class WorkflowInboxService
         return _repository.RecordAsync(inboxMessage, cancellationToken);
     }
 
+    public Task<WorkflowInboxRecordOutcome> RecordStageChangedAsync(
+        WorkflowStageChangedEvent message,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        Validate(message);
+        var payloadJson = JsonSerializer.Serialize(message, JsonOptions);
+        var inboxMessage = WorkflowInboxMessage.Create(
+            message.EventId,
+            "workflow.stage-changed.v1",
+            payloadJson,
+            message.OccurredAtUtc);
+        return _repository.RecordAsync(inboxMessage, cancellationToken);
+    }
+
+    private static void Validate(WorkflowStageChangedEvent message)
+    {
+        if (message.EventId == Guid.Empty)
+            throw new ArgumentException("EventId cannot be empty.", nameof(message));
+        if (message.WorkflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId cannot be empty.", nameof(message));
+        ArgumentException.ThrowIfNullOrWhiteSpace(message.BusinessType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message.BusinessReference);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message.CurrentNodeCode);
+        if (message.CurrentNodeCode.Length > 100)
+            throw new ArgumentException("CurrentNodeCode cannot exceed 100 characters.", nameof(message));
+        if (message.OccurredAtUtc.Offset != TimeSpan.Zero)
+            throw new ArgumentException("OccurredAtUtc must be UTC.", nameof(message));
+    }
+
     private static void Validate(WorkflowRejectedEvent message)
     {
         if (message.EventId == Guid.Empty)
