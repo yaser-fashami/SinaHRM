@@ -212,6 +212,12 @@ public sealed class ContractWorkflowServiceTests
             Calls.Add(request);
             return _start(request, cancellationToken);
         }
+
+        public Task ExecuteActionAsync(
+            Guid workflowInstanceId,
+            ExecuteWorkflowActionRequest request,
+            CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
     }
 
     private sealed class FakeEmploymentContractRepository : IEmploymentContractRepository
