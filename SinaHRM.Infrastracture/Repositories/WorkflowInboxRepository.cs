@@ -197,7 +197,7 @@ public sealed class WorkflowInboxRepository : IWorkflowInboxRepository
             SET [Status] = N'Rejected'
             WHERE [Id] = {contractId}
                 AND [WorkflowInstanceId] = {workflowInstanceId}
-                AND [Status] IN (N'Draft', N'PendingSignature')
+                AND [Status] IN (N'InWorkflow', N'PendingSignature')
                 AND [IsDelete] = 0;
             """, cancellationToken);
 
