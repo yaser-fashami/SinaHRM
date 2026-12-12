@@ -53,12 +53,12 @@ public sealed class ContractWorkflowService : IContractWorkflowService
                 if (repaired)
                     return Result<Guid>.Success(existingWorkflowInstanceId);
 
-                var latest = await _contractRepository.GetForWorkflowStartAsync(
+                var reloadedContract = await _contractRepository.GetForWorkflowStartAsync(
                     contractId,
                     cancellationToken);
 
-                if (latest?.WorkflowInstanceId == existingWorkflowInstanceId &&
-                    latest.Status != EmploymentContractStatus.Draft)
+                if (reloadedContract?.WorkflowInstanceId == existingWorkflowInstanceId &&
+                    reloadedContract.Status != EmploymentContractStatus.Draft)
                     return Result<Guid>.Success(existingWorkflowInstanceId);
 
                 return Result<Guid>.Failure(
