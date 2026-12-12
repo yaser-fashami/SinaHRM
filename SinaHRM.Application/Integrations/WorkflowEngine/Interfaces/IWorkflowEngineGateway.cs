@@ -8,6 +8,10 @@ public interface IWorkflowEngineGateway
         StartContractWorkflowRequest request,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyCollection<WorkflowTaskResponse>> GetTasksAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken);
+
     Task ExecuteActionAsync(
         Guid workflowInstanceId,
         ExecuteWorkflowActionRequest request,
