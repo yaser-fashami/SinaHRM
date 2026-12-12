@@ -52,6 +52,31 @@ public sealed class WorkflowEngineHttpClient : IWorkflowEngineGateway
         return result.Id;
     }
 
+    public async Task<IReadOnlyCollection<WorkflowTaskResponse>> GetTasksAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken)
+    {
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+
+        using var message = CreateAuthenticatedRequest(
+            HttpMethod.Get,
+            $"/api/v1/workflows/{workflowInstanceId:D}/tasks");
+
+        using var response = await _httpClient.SendAsync(
+            message,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+
+        var tasks = await response.Content.ReadFromJsonAsync<List<WorkflowTaskResponse>>(
+            cancellationToken: cancellationToken);
+
+        return tasks ?? throw new InvalidOperationException(
+            "WorkflowEngine returned an invalid task-list response.");
+    }
+
     public async Task ExecuteActionAsync(
         Guid workflowInstanceId,
         ExecuteWorkflowActionRequest request,
