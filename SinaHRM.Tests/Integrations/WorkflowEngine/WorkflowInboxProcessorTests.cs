@@ -80,6 +80,61 @@ public sealed class WorkflowInboxProcessorTests
         Assert.Equal(0, repository.DeadLetterCalls);
     }
 
+    [Theory]
+    [InlineData(WorkflowInboxStageChangeOutcome.Processed, WorkflowInboxCompletionOutcome.Processed)]
+    [InlineData(WorkflowInboxStageChangeOutcome.AlreadyAdvanced, WorkflowInboxCompletionOutcome.AlreadyCompleted)]
+    [InlineData(WorkflowInboxStageChangeOutcome.InvalidContractState, WorkflowInboxCompletionOutcome.InvalidContractState)]
+    [InlineData(WorkflowInboxStageChangeOutcome.LeaseLost, WorkflowInboxCompletionOutcome.LeaseLost)]
+    public async Task ProcessAsync_StageChanged_ShouldMapRepositoryOutcome(
+        WorkflowInboxStageChangeOutcome repositoryOutcome,
+        WorkflowInboxCompletionOutcome expectedOutcome)
+    {
+        var eventId = Guid.NewGuid();
+        var stageEvent = new WorkflowStageChangedEvent
+        {
+            EventId = eventId,
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            CurrentNodeCode = "SIGN",
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        };
+        var repository = new FakeWorkflowInboxRepository { StageChangeOutcome = repositoryOutcome };
+        var processor = new WorkflowInboxProcessor(repository);
+        var message = CreateLeasedMessage(
+            eventId, Guid.NewGuid(), Serialize(stageEvent), "workflow.stage-changed.v1");
+
+        var outcome = await processor.ProcessAsync(message, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(expectedOutcome, outcome);
+        Assert.Equal(1, repository.ProcessStageChangeCalls);
+        Assert.Equal(0, repository.DeadLetterCalls);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_StageChanged_NonUtcTimestamp_ShouldMoveToDeadLetter()
+    {
+        var stageEvent = new WorkflowStageChangedEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            CurrentNodeCode = "SIGN",
+            OccurredAtUtc = new DateTimeOffset(2026, 12, 1, 13, 30, 0, TimeSpan.FromHours(3))
+        };
+        var repository = new FakeWorkflowInboxRepository();
+        var processor = new WorkflowInboxProcessor(repository);
+        var message = CreateLeasedMessage(
+            stageEvent.EventId, Guid.NewGuid(), Serialize(stageEvent), "workflow.stage-changed.v1");
+
+        var outcome = await processor.ProcessAsync(message, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(WorkflowInboxCompletionOutcome.InvalidContractState, outcome);
+        Assert.Equal(1, repository.DeadLetterCalls);
+        Assert.Equal(0, repository.ProcessStageChangeCalls);
+    }
+
     [Fact]
     public async Task ProcessAsync_ValidCompletion_ShouldForwardValidatedFieldsToRepository()
     {
@@ -289,6 +344,7 @@ public sealed class WorkflowInboxProcessorTests
         public int ProcessCompletionCalls { get; private set; }
         public int ProcessRejectionCalls { get; private set; }
         public int ProcessStageChangeCalls { get; private set; }
+        public WorkflowInboxStageChangeOutcome StageChangeOutcome { get; set; } = WorkflowInboxStageChangeOutcome.Processed;
         public string? CurrentNodeCode { get; private set; }
         public Guid RejectedByUserId { get; private set; }
         public DateTimeOffset RejectedAtUtc { get; private set; }
@@ -367,7 +423,7 @@ public sealed class WorkflowInboxProcessorTests
             EventId = eventId;
             LeaseToken = leaseToken;
             ProcessedAtUtc = processedAtUtc;
-            return Task.FromResult(WorkflowInboxStageChangeOutcome.Processed);
+            return Task.FromResult(StageChangeOutcome);
         }
 
         public Task<WorkflowInboxCompletionOutcome> ProcessCompletionAsync(
