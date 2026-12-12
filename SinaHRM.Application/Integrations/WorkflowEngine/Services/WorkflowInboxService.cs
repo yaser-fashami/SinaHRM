@@ -62,7 +62,7 @@ public sealed class WorkflowInboxService
             message.EventId,
             "workflow.stage-changed.v1",
             payloadJson,
-            message.OccurredAtUtc);
+            DateTimeOffset.UtcNow);
         return _repository.RecordAsync(inboxMessage, cancellationToken);
     }
 
