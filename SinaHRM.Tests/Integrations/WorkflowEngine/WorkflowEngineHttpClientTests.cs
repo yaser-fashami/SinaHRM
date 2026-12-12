@@ -111,6 +111,72 @@ public sealed class WorkflowEngineHttpClientTests
     }
 
     [Fact]
+    public async Task GetTasksAsync_Development_ShouldSendExpectedRequestAndDeserializeTasks()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        HttpRequestMessage? capturedRequest = null;
+
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            capturedRequest = request;
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+            {
+                new
+                {
+                    id = taskId,
+                    workflowInstanceId,
+                    nodeId = Guid.NewGuid(),
+                    nodeCode = "MANAGER_APPROVAL",
+                    nodeName = "Manager approval",
+                    type = "Approval",
+                    status = "Pending",
+                    assignmentType = "User",
+                    assignedUserId = actorId,
+                    availableActions = new[] { "Approve", "Reject" }
+                }
+            }));
+        });
+
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        var tasks = await client.GetTasksAsync(workflowInstanceId, CancellationToken.None);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal(HttpMethod.Get, capturedRequest.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflows/{workflowInstanceId:D}/tasks",
+            capturedRequest.RequestUri!.ToString());
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("test-token", capturedRequest.Headers.Authorization.Parameter);
+
+        var task = Assert.Single(tasks);
+        Assert.Equal(taskId, task.Id);
+        Assert.Equal(workflowInstanceId, task.WorkflowInstanceId);
+        Assert.Equal("MANAGER_APPROVAL", task.NodeCode);
+        Assert.Equal("Pending", task.Status);
+        Assert.Equal(actorId, task.AssignedUserId);
+        Assert.Equal(new[] { "Approve", "Reject" }, task.AvailableActions);
+    }
+
+    [Fact]
+    public async Task GetTasksAsync_EmptyWorkflowInstanceId_ShouldThrowBeforeSendingRequest()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("The HTTP handler must not be called."));
+
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.GetTasksAsync(Guid.Empty, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ExecuteActionAsync_Development_ShouldSendExpectedRequest()
     {
         var workflowInstanceId = Guid.NewGuid();
