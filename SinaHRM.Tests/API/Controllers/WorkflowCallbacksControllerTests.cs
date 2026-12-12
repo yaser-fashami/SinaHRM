@@ -19,6 +19,76 @@ public sealed class WorkflowCallbacksControllerTests
     [Theory]
     [InlineData(WorkflowInboxRecordOutcome.Accepted)]
     [InlineData(WorkflowInboxRecordOutcome.Duplicate)]
+    public async Task ReceiveStageChangedAsync_AcceptedOrDuplicateEvent_ShouldReturnAccepted(
+        WorkflowInboxRecordOutcome repositoryOutcome)
+    {
+        var repository = new FakeWorkflowInboxRepository { RecordOutcome = repositoryOutcome };
+        var controller = CreateAuthenticatedController(repository);
+        var message = new WorkflowStageChangedEvent
+        {
+            EventId = Guid.NewGuid(),
+            WorkflowInstanceId = Guid.NewGuid(),
+            BusinessType = "EmploymentContract",
+            BusinessReference = "123",
+            CurrentNodeCode = "SIGN",
+            OccurredAtUtc = DateTimeOffset.UtcNow
+        };
+
+        var result = await controller.ReceiveStageChangedAsync(message, CancellationToken.None);
+
+        Assert.IsType<AcceptedResult>(result);
+        Assert.Equal(1, repository.RecordCalls);
+        Assert.Equal(message.EventId, repository.RecordedMessage?.EventId);
+        Assert.Equal("workflow.stage-changed.v1", repository.RecordedMessage?.EventType);
+        Assert.Contains(message.WorkflowInstanceId.ToString(), repository.RecordedMessage?.PayloadJson);
+    }
+
+    [Fact]
+    public async Task ReceiveStageChangedAsync_NonDevelopmentEnvironment_ShouldReturnServiceUnavailable()
+    {
+        var repository = new FakeWorkflowInboxRepository();
+        var controller = CreateController(repository, isDevelopment: false, DevelopmentToken);
+
+        var result = await controller.ReceiveStageChangedAsync(CreateValidStageChangedEvent(), CancellationToken.None);
+
+        Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, ((ObjectResult)result).StatusCode);
+        Assert.Equal(0, repository.RecordCalls);
+    }
+
+    [Fact]
+    public async Task ReceiveStageChangedAsync_MissingBearerToken_ShouldReturnUnauthorized()
+    {
+        var repository = new FakeWorkflowInboxRepository();
+        var controller = CreateController(repository, isDevelopment: true, DevelopmentToken);
+
+        var result = await controller.ReceiveStageChangedAsync(CreateValidStageChangedEvent(), CancellationToken.None);
+
+        Assert.IsType<UnauthorizedResult>(result);
+        Assert.Equal(0, repository.RecordCalls);
+    }
+
+    [Fact]
+    public async Task ReceiveStageChangedAsync_NonUtcTimestamp_ShouldReturnBadRequest()
+    {
+        var repository = new FakeWorkflowInboxRepository();
+        var controller = CreateAuthenticatedController(repository);
+        var message = CreateValidStageChangedEvent() with
+        {
+            OccurredAtUtc = new DateTimeOffset(2026, 12, 1, 13, 30, 0, TimeSpan.FromHours(3))
+        };
+
+        var result = await controller.ReceiveStageChangedAsync(message, CancellationToken.None);
+
+        var response = Assert.IsType<BadRequestObjectResult>(result);
+        var problem = Assert.IsType<ProblemDetails>(response.Value);
+        Assert.Contains("must be UTC", problem.Detail);
+        Assert.Equal(0, repository.RecordCalls);
+    }
+
+    [Theory]
+    [InlineData(WorkflowInboxRecordOutcome.Accepted)]
+    [InlineData(WorkflowInboxRecordOutcome.Duplicate)]
     public async Task ReceiveRejectedAsync_AcceptedOrDuplicateEvent_ShouldReturnAccepted(
         WorkflowInboxRecordOutcome repositoryOutcome)
     {
@@ -249,6 +319,16 @@ public sealed class WorkflowCallbacksControllerTests
         return controller;
     }
 
+    private static WorkflowStageChangedEvent CreateValidStageChangedEvent() => new()
+    {
+        EventId = Guid.NewGuid(),
+        WorkflowInstanceId = Guid.NewGuid(),
+        BusinessType = "EmploymentContract",
+        BusinessReference = "123",
+        CurrentNodeCode = "SIGN",
+        OccurredAtUtc = DateTimeOffset.UtcNow
+    };
+
     private static WorkflowCompletedEvent CreateValidEvent() => new()
     {
         EventId = Guid.NewGuid(),
@@ -337,6 +417,16 @@ public sealed class WorkflowCallbacksControllerTests
             Guid workflowInstanceId,
             DateTimeOffset rejectedAtUtc,
             Guid rejectedByUserId,
+            Guid eventId,
+            Guid leaseToken,
+            DateTimeOffset processedAtUtc,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            string currentNodeCode,
             Guid eventId,
             Guid leaseToken,
             DateTimeOffset processedAtUtc,
