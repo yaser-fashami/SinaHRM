@@ -359,16 +359,6 @@ public sealed class WorkflowInboxProcessorTests
             Guid leaseToken,
             DateTimeOffset processedAtUtc,
             CancellationToken cancellationToken)
-            => Task.FromResult(WorkflowInboxStageChangeOutcome.Processed);
-
-        public Task<WorkflowInboxStageChangeOutcome> ProcessStageChangeAsync(
-            int contractId,
-            Guid workflowInstanceId,
-            string currentNodeCode,
-            Guid eventId,
-            Guid leaseToken,
-            DateTimeOffset processedAtUtc,
-            CancellationToken cancellationToken)
         {
             ProcessStageChangeCalls++;
             ContractId = contractId;
