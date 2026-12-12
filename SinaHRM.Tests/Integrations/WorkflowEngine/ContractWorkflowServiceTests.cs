@@ -213,6 +213,11 @@ public sealed class ContractWorkflowServiceTests
             return _start(request, cancellationToken);
         }
 
+        public Task<IReadOnlyCollection<WorkflowTaskResponse>> GetTasksAsync(
+            Guid workflowInstanceId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyCollection<WorkflowTaskResponse>>([]);
+
         public Task ExecuteActionAsync(
             Guid workflowInstanceId,
             ExecuteWorkflowActionRequest request,
