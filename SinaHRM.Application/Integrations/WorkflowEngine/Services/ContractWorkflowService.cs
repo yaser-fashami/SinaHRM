@@ -25,6 +25,34 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         _workflowEngineGateway = workflowEngineGateway;
     }
 
+    public async Task<Result<IReadOnlyCollection<WorkflowTaskResponse>>> GetTasksForContractAsync(
+        int contractId,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0)
+            return Result<IReadOnlyCollection<WorkflowTaskResponse>>.Failure(
+                new Error("400", "Contract id must be a positive integer."));
+
+        var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
+            contractId,
+            cancellationToken);
+
+        if (workflowReference is null)
+            return Result<IReadOnlyCollection<WorkflowTaskResponse>>.Failure(
+                new Error("404", $"Employment contract '{contractId}' was not found."));
+
+        if (workflowReference.WorkflowInstanceId is not Guid workflowInstanceId ||
+            workflowInstanceId == Guid.Empty)
+            return Result<IReadOnlyCollection<WorkflowTaskResponse>>.Failure(
+                new Error("409", "The employment contract does not have an associated workflow instance."));
+
+        var tasks = await _workflowEngineGateway.GetTasksAsync(
+            workflowInstanceId,
+            cancellationToken);
+
+        return Result<IReadOnlyCollection<WorkflowTaskResponse>>.Success(tasks);
+    }
+
     public async Task<Result<Guid>> StartForDraftContractAsync(
         int contractId,
         CancellationToken cancellationToken)
