@@ -169,11 +169,13 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             if (_contractRejectionRepository is null)
                 return Result.Failure(new Error("503", "Contract rejection persistence is not configured."));
 
-            var existingRequestId = await _contractRejectionRepository.GetPendingActionRequestIdAsync(
+            var existingRequestId = await _contractRejectionRepository.GetExistingActionRequestIdAsync(
                 contractId,
                 workflowInstanceId,
                 taskId,
                 actorUserId,
+                rejectionReasonId!.Value,
+                otherReasonText,
                 cancellationToken);
 
             if (existingRequestId.HasValue && actionRequestId.HasValue &&
@@ -205,15 +207,18 @@ public sealed class ContractWorkflowService : IContractWorkflowService
                             : authorization.Message));
             }
 
-            requestId = await _contractRejectionRepository.CreatePendingAsync(
-                contractId,
-                rejectionReasonId!.Value,
-                otherReasonText,
-                workflowInstanceId,
-                taskId,
-                actorUserId,
-                requestId,
-                cancellationToken);
+            if (!hasPendingRejection)
+            {
+                requestId = await _contractRejectionRepository.CreatePendingAsync(
+                    contractId,
+                    rejectionReasonId!.Value,
+                    otherReasonText,
+                    workflowInstanceId,
+                    taskId,
+                    actorUserId,
+                    requestId,
+                    cancellationToken);
+            }
         }
         else
         {
