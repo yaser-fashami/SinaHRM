@@ -288,6 +288,7 @@ public sealed class ContractWorkflowServiceTests
         Assert.Equal(taskId, call.Request.TaskId);
         Assert.Equal("Approve", call.Request.Action);
         Assert.Equal(actorUserId, call.Request.ActorUserId);
+        Assert.NotEqual(Guid.Empty, call.Request.ActionRequestId);
     }
 
     [Fact]
@@ -399,7 +400,7 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, taskId, " approve ", actorUserId, null, null, CancellationToken.None);
+            42, taskId, " approve ", actorUserId, null, null, CancellationToken.None, Guid.NewGuid());
 
         Assert.True(result.IsSuccess);
         var call = Assert.Single(gateway.ExecutedActions);
@@ -438,6 +439,34 @@ public sealed class ContractWorkflowServiceTests
         Assert.Equal("Reject", call.Request.Action);
         Assert.Equal(taskId, call.Request.TaskId);
         Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_RejectRetry_ShouldReusePendingActionRequestIdWithoutPreflight()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        var actionRequestId = Guid.NewGuid();
+        var rejectionRepository = new FakeContractRejectionRepository
+        {
+            ExistingActionRequestId = actionRequestId
+        };
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, taskId, "Reject", actorUserId, 7, null, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(gateway.AuthorizationChecks);
+        var call = Assert.Single(gateway.ExecutedActions);
+        Assert.Equal(actionRequestId, call.Request.ActionRequestId);
+        Assert.Equal(actionRequestId, Assert.Single(rejectionRepository.Calls).ActionRequestId);
     }
 
     [Fact]
