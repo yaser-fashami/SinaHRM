@@ -14,7 +14,7 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
         _dbContext = dbContext;
     }
 
-    public Task<Guid?> GetPendingActionRequestIdAsync(
+    public async Task<Guid?> GetPendingActionRequestIdAsync(
         int contractId,
         Guid workflowInstanceId,
         Guid workflowTaskId,
@@ -25,16 +25,24 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
             workflowTaskId == Guid.Empty || requestedByUserId == Guid.Empty)
             throw new ArgumentException("Valid contract, workflow, task, and actor identifiers are required.");
 
-        return _dbContext.EmploymentContractRejections
+        var pending = await _dbContext.EmploymentContractRejections
             .AsNoTracking()
-            .Where(x => x.EmploymentContractId == contractId &&
-                        x.WorkflowInstanceId == workflowInstanceId &&
-                        x.WorkflowTaskId == workflowTaskId &&
-                        x.RequestedByUserId == requestedByUserId &&
-                        x.RejectedAtUtc == null &&
-                        x.RejectedByUserId == null)
-            .Select(x => x.ActionRequestId)
-            .SingleOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId &&
+                                       x.WorkflowInstanceId == workflowInstanceId &&
+                                       x.RejectedAtUtc == null &&
+                                       x.RejectedByUserId == null,
+                cancellationToken);
+
+        if (pending is null)
+            return null;
+
+        if (pending.ActionRequestId is not Guid actionRequestId ||
+            pending.WorkflowTaskId != workflowTaskId ||
+            pending.RequestedByUserId != requestedByUserId)
+            throw new InvalidOperationException(
+                "A legacy or different pending rejection exists and requires reconciliation before retry.");
+
+        return actionRequestId;
     }
 
     public async Task<Guid> CreatePendingAsync(
