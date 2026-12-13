@@ -211,7 +211,7 @@ public sealed class ContractWorkflowServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Same(expectedTasks, result.Value);
-        Assert.Equal([workflowInstanceId], gateway.TaskReads);
+        Assert.Equal(workflowInstanceId, Assert.Single(gateway.TaskReads));
         Assert.Equal(1, repository.WorkflowReferenceReads);
     }
 
