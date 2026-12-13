@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SinaHRM.Application.ContractManagement.Interfaces;
+using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 using SinaHRM.Domain.Common;
 using SinaHRM.Domain.Entities;
 using SinaHRM.Domain.Enums;
@@ -72,6 +73,17 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
             .SingleOrDefaultAsync(
                 x => x.Id == contractId && !x.IsDelete,
                 cancellationToken);
+    }
+
+    public async Task<ContractWorkflowReference?> GetWorkflowReferenceAsync(
+        int contractId,
+        CancellationToken cancellationToken)
+    {
+        return await _context.EmploymentContracts
+            .AsNoTracking()
+            .Where(x => x.Id == contractId && !x.IsDelete)
+            .Select(x => new ContractWorkflowReference(x.Id, x.WorkflowInstanceId))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<bool> TrySetWorkflowInstanceIdAsync(
