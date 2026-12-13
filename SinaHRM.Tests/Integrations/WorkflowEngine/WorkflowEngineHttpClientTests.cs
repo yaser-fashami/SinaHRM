@@ -354,9 +354,8 @@ public sealed class WorkflowEngineHttpClientTests
         await client.ExecuteActionAsync(
             workflowInstanceId,
             new ExecuteWorkflowActionRequest
-                {
-                    ActionRequestId = Guid.NewGuid(),
- ActionRequestId = actionRequestId,
+            {
+                ActionRequestId = actionRequestId,
                 TaskId = taskId,
                 Action = "Reject",
                 ActorUserId = actorUserId
