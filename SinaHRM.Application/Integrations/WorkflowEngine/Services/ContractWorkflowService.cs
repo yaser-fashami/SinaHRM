@@ -157,6 +157,26 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             return Result.Failure(
                 new Error("409", "The employment contract does not have an associated workflow instance."));
 
+        // Preflight authorization avoids persisting a pending rejection for an actor
+        // who is already known not to be assigned. ExecuteAction still re-authorizes
+        // authoritatively to protect against assignment/task changes between the calls.
+        var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
+            workflowInstanceId,
+            new CheckWorkflowAuthorizationRequest
+            {
+                TaskId = taskId,
+                Action = normalizedAction,
+                ActorUserId = actorUserId
+            },
+            cancellationToken);
+
+        if (!authorization.IsAllowed)
+            return Result.Failure(new Error(
+                "403",
+                string.IsNullOrWhiteSpace(authorization.Message)
+                    ? "The actor is not authorized to execute this workflow action."
+                    : authorization.Message));
+
         if (normalizedAction == "Reject")
         {
             if (_contractRejectionRepository is null)
