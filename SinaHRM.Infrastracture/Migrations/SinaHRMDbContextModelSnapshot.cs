@@ -1019,6 +1019,10 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                     b.Property<int>("RejectionReasonId").HasColumnType("int");
                     b.Property<string>("OtherReasonText").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<Guid>("WorkflowInstanceId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("ActionRequestId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("WorkflowTaskId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("RequestedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("RequestedAtUtc").HasColumnType("datetimeoffset");
                     b.Property<DateTimeOffset?>("RejectedAtUtc").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("RejectedByUserId").HasColumnType("uniqueidentifier");
                     b.Property<DateTimeOffset>("CreatedAt").ValueGeneratedOnAdd().HasColumnType("datetimeoffset").HasDefaultValueSql("SYSDATETIME()");
