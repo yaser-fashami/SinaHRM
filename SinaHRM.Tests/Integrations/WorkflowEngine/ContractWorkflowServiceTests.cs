@@ -1,3 +1,4 @@
+using SinaHRM.Application.Abstractions.Persistence;
 using SinaHRM.Application.ContractManagement.Interfaces;
 using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 using SinaHRM.Application.Integrations.WorkflowEngine.Interfaces;
