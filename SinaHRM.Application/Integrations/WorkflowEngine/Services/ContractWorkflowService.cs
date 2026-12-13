@@ -104,6 +104,63 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         return Result<WorkflowAuthorizationCheckResponse>.Success(authorization);
     }
 
+    public async Task<Result> ExecuteActionForContractAsync(
+        int contractId,
+        Guid taskId,
+        string action,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0)
+            return Result.Failure(new Error("400", "Contract id must be a positive integer."));
+
+        if (taskId == Guid.Empty)
+            return Result.Failure(new Error("400", "Task id is required."));
+
+        if (actorUserId == Guid.Empty)
+            return Result.Failure(new Error("400", "Actor user id is required."));
+
+        if (string.IsNullOrWhiteSpace(action))
+            return Result.Failure(new Error("400", "Action is required."));
+
+        var normalizedAction = action.Trim();
+        if (normalizedAction.Equals("Approve", StringComparison.OrdinalIgnoreCase))
+            normalizedAction = "Approve";
+        else if (normalizedAction.Equals("Reject", StringComparison.OrdinalIgnoreCase))
+            normalizedAction = "Reject";
+        else
+            return Result.Failure(new Error("400", "Only Approve and Reject actions are supported."));
+
+        var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
+            contractId,
+            cancellationToken);
+
+        if (workflowReference is null)
+            return Result.Failure(
+                new Error("404", $"Employment contract '{contractId}' was not found."));
+
+        if (workflowReference.WorkflowInstanceId is not Guid workflowInstanceId ||
+            workflowInstanceId == Guid.Empty)
+            return Result.Failure(
+                new Error("409", "The employment contract does not have an associated workflow instance."));
+
+        var request = new ExecuteWorkflowActionRequest
+        {
+            TaskId = taskId,
+            Action = normalizedAction,
+            ActorUserId = actorUserId
+        };
+
+        // WorkflowEngine remains authoritative for task assignment, current task status,
+        // and transition validity. Authorization Check is advisory and may race with execution.
+        await _workflowEngineGateway.ExecuteActionAsync(
+            workflowInstanceId,
+            request,
+            cancellationToken);
+
+        return Result.Success();
+    }
+
     public async Task<Result<Guid>> StartForDraftContractAsync(
         int contractId,
         CancellationToken cancellationToken)
