@@ -2,11 +2,13 @@ namespace SinaHRM.Application.Abstractions.Persistence;
 
 public interface IContractRejectionRepository
 {
-    Task<Guid?> GetPendingActionRequestIdAsync(
+    Task<Guid?> GetExistingActionRequestIdAsync(
         int contractId,
         Guid workflowInstanceId,
         Guid workflowTaskId,
         Guid requestedByUserId,
+        int rejectionReasonId,
+        string? otherReasonText,
         CancellationToken cancellationToken);
 
     Task<Guid> CreatePendingAsync(
