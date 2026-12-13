@@ -39,4 +39,11 @@ public interface IContractWorkflowService
         string action,
         Guid actorUserId,
         CancellationToken cancellationToken);
+
+    Task<SinaHRM.Domain.Common.Result> ExecuteActionForContractAsync(
+        int contractId,
+        Guid taskId,
+        string action,
+        Guid actorUserId,
+        CancellationToken cancellationToken);
 }
