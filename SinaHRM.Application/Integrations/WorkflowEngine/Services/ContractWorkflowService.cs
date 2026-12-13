@@ -169,14 +169,22 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             if (_contractRejectionRepository is null)
                 return Result.Failure(new Error("503", "Contract rejection persistence is not configured."));
 
-            var existingRequestId = await _contractRejectionRepository.GetExistingActionRequestIdAsync(
-                contractId,
-                workflowInstanceId,
-                taskId,
-                actorUserId,
-                rejectionReasonId!.Value,
-                otherReasonText,
-                cancellationToken);
+            Guid? existingRequestId;
+            try
+            {
+                existingRequestId = await _contractRejectionRepository.GetExistingActionRequestIdAsync(
+                    contractId,
+                    workflowInstanceId,
+                    taskId,
+                    actorUserId,
+                    rejectionReasonId!.Value,
+                    otherReasonText,
+                    cancellationToken);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Result.Failure(new Error("409", exception.Message));
+            }
 
             if (existingRequestId.HasValue && actionRequestId.HasValue &&
                 existingRequestId.Value != actionRequestId.Value)
