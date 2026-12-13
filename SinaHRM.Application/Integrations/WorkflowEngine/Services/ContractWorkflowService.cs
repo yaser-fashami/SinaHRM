@@ -145,6 +145,9 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         if (normalizedAction == "Reject" && (!rejectionReasonId.HasValue || rejectionReasonId.Value <= 0))
             return Result.Failure(new Error("400", "A valid rejection reason is required for Reject actions."));
 
+        if (normalizedAction == "Approve" && !actionRequestId.HasValue)
+            return Result.Failure(new Error("400", "ActionRequestId is required for Approve retries."));
+
         var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
             contractId,
             cancellationToken);
@@ -172,6 +175,10 @@ public sealed class ContractWorkflowService : IContractWorkflowService
                 taskId,
                 actorUserId,
                 cancellationToken);
+
+            if (existingRequestId.HasValue && actionRequestId.HasValue &&
+                existingRequestId.Value != actionRequestId.Value)
+                return Result.Failure(new Error("409", "ActionRequestId does not match the existing pending rejection request."));
 
             hasPendingRejection = existingRequestId.HasValue;
             requestId = existingRequestId ?? actionRequestId ?? Guid.NewGuid();
@@ -210,7 +217,7 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         }
         else
         {
-            requestId = actionRequestId ?? Guid.NewGuid();
+            requestId = actionRequestId!.Value;
 
             var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
                 workflowInstanceId,
