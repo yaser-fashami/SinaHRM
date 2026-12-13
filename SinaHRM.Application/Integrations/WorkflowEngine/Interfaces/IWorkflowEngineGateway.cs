@@ -12,6 +12,11 @@ public interface IWorkflowEngineGateway
         Guid workflowInstanceId,
         CancellationToken cancellationToken);
 
+    Task<WorkflowAuthorizationCheckResponse> CheckAuthorizationAsync(
+        Guid workflowInstanceId,
+        CheckWorkflowAuthorizationRequest request,
+        CancellationToken cancellationToken);
+
     Task ExecuteActionAsync(
         Guid workflowInstanceId,
         ExecuteWorkflowActionRequest request,
@@ -26,5 +31,12 @@ public interface IContractWorkflowService
 
     Task<SinaHRM.Domain.Common.Result<IReadOnlyCollection<WorkflowTaskResponse>>> GetTasksForContractAsync(
         int contractId,
+        CancellationToken cancellationToken);
+
+    Task<SinaHRM.Domain.Common.Result<WorkflowAuthorizationCheckResponse>> CheckAuthorizationForContractAsync(
+        int contractId,
+        Guid taskId,
+        string action,
+        Guid actorUserId,
         CancellationToken cancellationToken);
 }
