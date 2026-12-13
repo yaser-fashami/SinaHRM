@@ -717,11 +717,13 @@ public sealed class ContractWorkflowServiceTests
         public Exception? Exception { get; init; }
         public Guid? ExistingActionRequestId { get; set; }
 
-        public Task<Guid?> GetPendingActionRequestIdAsync(
+        public Task<Guid?> GetExistingActionRequestIdAsync(
             int contractId,
             Guid workflowInstanceId,
             Guid workflowTaskId,
             Guid requestedByUserId,
+            int rejectionReasonId,
+            string? otherReasonText,
             CancellationToken cancellationToken) =>
             Task.FromResult(ExistingActionRequestId);
 
