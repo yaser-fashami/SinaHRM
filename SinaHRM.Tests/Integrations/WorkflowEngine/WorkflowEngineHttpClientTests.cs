@@ -115,7 +115,12 @@ public sealed class WorkflowEngineHttpClientTests
     {
         var workflowInstanceId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
+        var departmentId = Guid.NewGuid();
+        var completedBy = Guid.NewGuid();
+        var dueDate = new DateTimeOffset(2026, 12, 14, 10, 30, 0, TimeSpan.FromHours(3.5));
+        var completedAt = new DateTimeOffset(2026, 12, 13, 9, 15, 0, TimeSpan.Zero);
         HttpRequestMessage? capturedRequest = null;
 
         var handler = new StubHttpMessageHandler((request, _) =>
@@ -127,14 +132,37 @@ public sealed class WorkflowEngineHttpClientTests
                 {
                     id = taskId,
                     workflowInstanceId,
-                    nodeId = Guid.NewGuid(),
+                    nodeId,
                     nodeCode = "MANAGER_APPROVAL",
                     nodeName = "Manager approval",
+                    type = "Approval",
+                    status = "Completed",
+                    assignmentType = "User",
+                    assignedUserId = actorId,
+                    assignedRole = "HRManager",
+                    assignedDepartmentId = departmentId,
+                    dueDate,
+                    completedAt,
+                    completedBy,
+                    availableActions = new[] { "Approve", "Reject" }
+                },
+                new
+                {
+                    id = Guid.NewGuid(),
+                    workflowInstanceId,
+                    nodeId,
+                    nodeCode = "CEO_APPROVAL",
+                    nodeName = (string?)null,
                     type = "Approval",
                     status = "Pending",
                     assignmentType = "User",
                     assignedUserId = actorId,
-                    availableActions = new[] { "Approve", "Reject" }
+                    assignedRole = (string?)null,
+                    assignedDepartmentId = (Guid?)null,
+                    dueDate = (DateTimeOffset?)null,
+                    completedAt = (DateTimeOffset?)null,
+                    completedBy = (Guid?)null,
+                    availableActions = Array.Empty<string>()
                 }
             }));
         });
@@ -153,13 +181,32 @@ public sealed class WorkflowEngineHttpClientTests
         Assert.Equal("Bearer", capturedRequest.Headers.Authorization!.Scheme);
         Assert.Equal("test-token", capturedRequest.Headers.Authorization.Parameter);
 
-        var task = Assert.Single(tasks);
+        Assert.Equal(2, tasks.Count);
+        var task = tasks.First();
         Assert.Equal(taskId, task.Id);
         Assert.Equal(workflowInstanceId, task.WorkflowInstanceId);
+        Assert.Equal(nodeId, task.NodeId);
         Assert.Equal("MANAGER_APPROVAL", task.NodeCode);
-        Assert.Equal("Pending", task.Status);
+        Assert.Equal("Manager approval", task.NodeName);
+        Assert.Equal("Approval", task.Type);
+        Assert.Equal("Completed", task.Status);
+        Assert.Equal("User", task.AssignmentType);
         Assert.Equal(actorId, task.AssignedUserId);
+        Assert.Equal("HRManager", task.AssignedRole);
+        Assert.Equal(departmentId, task.AssignedDepartmentId);
+        Assert.Equal(dueDate, task.DueDate);
+        Assert.Equal(completedAt, task.CompletedAt);
+        Assert.Equal(completedBy, task.CompletedBy);
         Assert.Equal(new[] { "Approve", "Reject" }, task.AvailableActions);
+
+        var pendingTask = tasks.Last();
+        Assert.Null(pendingTask.NodeName);
+        Assert.Null(pendingTask.AssignedRole);
+        Assert.Null(pendingTask.AssignedDepartmentId);
+        Assert.Null(pendingTask.DueDate);
+        Assert.Null(pendingTask.CompletedAt);
+        Assert.Null(pendingTask.CompletedBy);
+        Assert.Empty(pendingTask.AvailableActions);
     }
 
     [Fact]
