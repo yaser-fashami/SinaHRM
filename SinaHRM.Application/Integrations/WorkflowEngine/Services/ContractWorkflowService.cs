@@ -145,9 +145,6 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         if (normalizedAction == "Reject" && (!rejectionReasonId.HasValue || rejectionReasonId.Value <= 0))
             return Result.Failure(new Error("400", "A valid rejection reason is required for Reject actions."));
 
-        if (normalizedAction == "Approve" && !actionRequestId.HasValue)
-            return Result.Failure(new Error("400", "ActionRequestId is required for Approve retries."));
-
         var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
             contractId,
             cancellationToken);
@@ -160,6 +157,9 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             workflowInstanceId == Guid.Empty)
             return Result.Failure(
                 new Error("409", "The employment contract does not have an associated workflow instance."));
+
+        if (normalizedAction == "Approve" && !actionRequestId.HasValue)
+            return Result.Failure(new Error("400", "ActionRequestId is required for Approve retries."));
 
         Guid requestId;
         var hasPendingRejection = false;
