@@ -224,6 +224,113 @@ public sealed class WorkflowEngineHttpClientTests
     }
 
     [Fact]
+    public async Task CheckAuthorizationAsync_Development_ShouldSendExpectedRequestAndDeserializeDecision()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+
+        var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            capturedRequest = request;
+            capturedBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse(HttpStatusCode.OK, new
+            {
+                isAllowed = false,
+                reasonCode = "NOT_ASSIGNED",
+                message = "Actor is not assigned to this task."
+            });
+        });
+
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        var result = await client.CheckAuthorizationAsync(
+            workflowInstanceId,
+            new CheckWorkflowAuthorizationRequest
+            {
+                TaskId = taskId,
+                Action = "Approve",
+                ActorUserId = actorUserId
+            },
+            CancellationToken.None);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal(HttpMethod.Post, capturedRequest.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflows/{workflowInstanceId:D}/authorization-check",
+            capturedRequest.RequestUri!.ToString());
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("test-token", capturedRequest.Headers.Authorization.Parameter);
+
+        using var body = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(taskId, body.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal("Approve", body.RootElement.GetProperty("action").GetString());
+        Assert.Equal(actorUserId, body.RootElement.GetProperty("actorUserId").GetGuid());
+
+        Assert.False(result.IsAllowed);
+        Assert.Equal("NOT_ASSIGNED", result.ReasonCode);
+        Assert.Equal("Actor is not assigned to this task.", result.Message);
+    }
+
+    [Fact]
+    public async Task CheckAuthorizationAsync_InvalidArguments_ShouldThrowBeforeSendingRequest()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("The HTTP handler must not be called."));
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.CheckAuthorizationAsync(
+                Guid.Empty,
+                new CheckWorkflowAuthorizationRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = "Approve",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.CheckAuthorizationAsync(
+                Guid.NewGuid(),
+                new CheckWorkflowAuthorizationRequest
+                {
+                    TaskId = Guid.Empty,
+                    Action = "Approve",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.CheckAuthorizationAsync(
+                Guid.NewGuid(),
+                new CheckWorkflowAuthorizationRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = "Approve",
+                    ActorUserId = Guid.Empty
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.CheckAuthorizationAsync(
+                Guid.NewGuid(),
+                new CheckWorkflowAuthorizationRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = " ",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ExecuteActionAsync_Development_ShouldSendExpectedRequest()
     {
         var workflowInstanceId = Guid.NewGuid();
