@@ -263,6 +263,124 @@ public sealed class ContractWorkflowServiceTests
         Assert.Empty(gateway.TaskReads);
     }
 
+    [Fact]
+    public async Task CheckAuthorizationForContractAsync_ValidRequest_ShouldReturnWorkflowDecision()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        var expected = new WorkflowAuthorizationCheckResponse(true, "ALLOWED", "Actor is assigned.");
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
+        };
+        var gateway = new FakeWorkflowEngineGateway { Authorization = expected };
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.CheckAuthorizationForContractAsync(
+            42, taskId, "Approve", actorUserId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expected, result.Value);
+        var call = Assert.Single(gateway.AuthorizationChecks);
+        Assert.Equal(workflowInstanceId, call.WorkflowInstanceId);
+        Assert.Equal(taskId, call.Request.TaskId);
+        Assert.Equal("Approve", call.Request.Action);
+        Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Fact]
+    public async Task CheckAuthorizationForContractAsync_DeniedRequest_ShouldReturnDecisionAsSuccess()
+    {
+        var expected = new WorkflowAuthorizationCheckResponse(false, "NOT_ASSIGNED", "Actor is not assigned.");
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var gateway = new FakeWorkflowEngineGateway { Authorization = expected };
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.CheckAuthorizationForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsAllowed);
+        Assert.Equal("NOT_ASSIGNED", result.Value.ReasonCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task CheckAuthorizationForContractAsync_InvalidContractId_ShouldNotCallRepository(int contractId)
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.CheckAuthorizationForContractAsync(
+            contractId, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Equal(0, repository.WorkflowReferenceReads);
+        Assert.Empty(gateway.AuthorizationChecks);
+    }
+
+    [Fact]
+    public async Task CheckAuthorizationForContractAsync_InvalidTaskActorOrAction_ShouldNotCallGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var invalidTask = await service.CheckAuthorizationForContractAsync(
+            42, Guid.Empty, "Approve", Guid.NewGuid(), CancellationToken.None);
+        var invalidActor = await service.CheckAuthorizationForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.Empty, CancellationToken.None);
+        var invalidAction = await service.CheckAuthorizationForContractAsync(
+            42, Guid.NewGuid(), " ", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.All(new[] { invalidTask, invalidActor, invalidAction },
+            result => Assert.Equal("400", result.Error.Code));
+        Assert.Empty(gateway.AuthorizationChecks);
+    }
+
+    [Fact]
+    public async Task CheckAuthorizationForContractAsync_ContractNotFound_ShouldReturnNotFound()
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.CheckAuthorizationForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("404", result.Error.Code);
+        Assert.Empty(gateway.AuthorizationChecks);
+    }
+
+    [Fact]
+    public async Task CheckAuthorizationForContractAsync_ContractWithoutWorkflow_ShouldReturnConflict()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, null)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.CheckAuthorizationForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("409", result.Error.Code);
+        Assert.Empty(gateway.AuthorizationChecks);
+    }
+
     private static EmploymentContract CreateContract(
         int id,
         EmploymentContractStatus status = EmploymentContractStatus.Draft) =>
@@ -300,6 +418,19 @@ public sealed class ContractWorkflowServiceTests
         {
             TaskReads.Add(workflowInstanceId);
             return Task.FromResult(Tasks);
+        }
+
+        public List<(Guid WorkflowInstanceId, CheckWorkflowAuthorizationRequest Request)> AuthorizationChecks { get; } = [];
+        public WorkflowAuthorizationCheckResponse Authorization { get; init; } =
+            new(false, "NOT_CONFIGURED", "Authorization response was not configured.");
+
+        public Task<WorkflowAuthorizationCheckResponse> CheckAuthorizationAsync(
+            Guid workflowInstanceId,
+            CheckWorkflowAuthorizationRequest request,
+            CancellationToken cancellationToken)
+        {
+            AuthorizationChecks.Add((workflowInstanceId, request));
+            return Task.FromResult(Authorization);
         }
 
         public Task ExecuteActionAsync(
