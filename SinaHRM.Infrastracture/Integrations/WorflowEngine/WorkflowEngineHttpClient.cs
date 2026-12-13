@@ -77,6 +77,41 @@ public sealed class WorkflowEngineHttpClient : IWorkflowEngineGateway
             "WorkflowEngine returned an invalid task-list response.");
     }
 
+    public async Task<WorkflowAuthorizationCheckResponse> CheckAuthorizationAsync(
+        Guid workflowInstanceId,
+        CheckWorkflowAuthorizationRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (workflowInstanceId == Guid.Empty)
+            throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (request.TaskId == Guid.Empty)
+            throw new ArgumentException("TaskId is required.", nameof(request));
+        if (request.ActorUserId == Guid.Empty)
+            throw new ArgumentException("ActorUserId is required.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.Action))
+            throw new ArgumentException("Action is required.", nameof(request));
+
+        using var message = CreateAuthenticatedRequest(
+            HttpMethod.Post,
+            $"/api/v1/workflows/{workflowInstanceId:D}/authorization-check");
+
+        message.Content = JsonContent.Create(request);
+
+        using var response = await _httpClient.SendAsync(
+            message,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<WorkflowAuthorizationCheckResponse>(
+                   cancellationToken: cancellationToken)
+               ?? throw new InvalidOperationException(
+                   "WorkflowEngine returned an invalid authorization-check response.");
+    }
+
     public async Task ExecuteActionAsync(
         Guid workflowInstanceId,
         ExecuteWorkflowActionRequest request,
