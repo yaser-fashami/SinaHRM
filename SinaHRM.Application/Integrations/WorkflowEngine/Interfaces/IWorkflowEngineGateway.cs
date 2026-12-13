@@ -23,4 +23,8 @@ public interface IContractWorkflowService
     Task<SinaHRM.Domain.Common.Result<Guid>> StartForDraftContractAsync(
         int contractId,
         CancellationToken cancellationToken);
+
+    Task<SinaHRM.Domain.Common.Result<IReadOnlyCollection<WorkflowTaskResponse>>> GetTasksForContractAsync(
+        int contractId,
+        CancellationToken cancellationToken);
 }
