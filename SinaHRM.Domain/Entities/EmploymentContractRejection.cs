@@ -16,6 +16,10 @@ public sealed class EmploymentContractRejection : BaseEntity<int>
 
     public string? OtherReasonText { get; private set; }
     public Guid WorkflowInstanceId { get; private set; }
+    public Guid? ActionRequestId { get; private set; }
+    public Guid? WorkflowTaskId { get; private set; }
+    public Guid? RequestedByUserId { get; private set; }
+    public DateTimeOffset? RequestedAtUtc { get; private set; }
 
     public DateTimeOffset? RejectedAtUtc { get; private set; }
     public Guid? RejectedByUserId { get; private set; }
@@ -26,7 +30,10 @@ public sealed class EmploymentContractRejection : BaseEntity<int>
         int contractId,
         ContractRejectionReason reason,
         string? otherReasonText,
-        Guid workflowInstanceId)
+        Guid workflowInstanceId,
+        Guid workflowTaskId,
+        Guid requestedByUserId,
+        Guid actionRequestId)
     {
         if (contractId <= 0)
             throw new ArgumentOutOfRangeException(nameof(contractId));
@@ -35,6 +42,12 @@ public sealed class EmploymentContractRejection : BaseEntity<int>
             throw new InvalidOperationException("The selected rejection reason must be active.");
         if (workflowInstanceId == Guid.Empty)
             throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (workflowTaskId == Guid.Empty)
+            throw new ArgumentException("WorkflowTaskId is required.", nameof(workflowTaskId));
+        if (requestedByUserId == Guid.Empty)
+            throw new ArgumentException("RequestedByUserId is required.", nameof(requestedByUserId));
+        if (actionRequestId == Guid.Empty)
+            throw new ArgumentException("ActionRequestId is required.", nameof(actionRequestId));
 
         var normalizedOtherText = string.IsNullOrWhiteSpace(otherReasonText) ? null : otherReasonText.Trim();
         if (reason.IsOther && normalizedOtherText is null)
@@ -49,7 +62,11 @@ public sealed class EmploymentContractRejection : BaseEntity<int>
             EmploymentContractId = contractId,
             RejectionReasonId = reason.Id,
             OtherReasonText = normalizedOtherText,
-            WorkflowInstanceId = workflowInstanceId
+            WorkflowInstanceId = workflowInstanceId,
+            WorkflowTaskId = workflowTaskId,
+            RequestedByUserId = requestedByUserId,
+            ActionRequestId = actionRequestId,
+            RequestedAtUtc = DateTimeOffset.UtcNow
         };
     }
 
