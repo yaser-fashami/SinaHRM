@@ -417,7 +417,10 @@ public sealed class ContractWorkflowServiceTests
         {
             WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
         };
-        var gateway = new FakeWorkflowEngineGateway();
+        var gateway = new FakeWorkflowEngineGateway
+        {
+            Authorization = new WorkflowAuthorizationCheckResponse(true, "ALLOWED", "Actor is assigned.")
+        };
         var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
 
         var result = await service.ExecuteActionForContractAsync(
@@ -432,6 +435,29 @@ public sealed class ContractWorkflowServiceTests
         Assert.Equal("Reject", call.Request.Action);
         Assert.Equal(taskId, call.Request.TaskId);
         Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_RejectUnauthorized_ShouldNotPersistOrExecute()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var rejectionRepository = new FakeContractRejectionRepository();
+        var gateway = new FakeWorkflowEngineGateway
+        {
+            Authorization = new WorkflowAuthorizationCheckResponse(false, "NOT_ASSIGNED", "Actor is not assigned.")
+        };
+        var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Reject", Guid.NewGuid(), 7, null, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("403", result.Error.Code);
+        Assert.Empty(rejectionRepository.Calls);
+        Assert.Empty(gateway.ExecutedActions);
     }
 
     [Fact]
@@ -571,7 +597,10 @@ public sealed class ContractWorkflowServiceTests
         {
             Exception = new InvalidOperationException("Invalid rejection reason.")
         };
-        var gateway = new FakeWorkflowEngineGateway();
+        var gateway = new FakeWorkflowEngineGateway
+        {
+            Authorization = new WorkflowAuthorizationCheckResponse(true, "ALLOWED", "Actor is assigned.")
+        };
         var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
