@@ -376,6 +376,49 @@ public sealed class WorkflowEngineHttpClientTests
     }
 
     [Fact]
+    public async Task ExecuteActionAsync_InvalidArguments_ShouldThrowBeforeSendingRequest()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("The HTTP handler must not be called."));
+        var client = CreateClient(handler, CreateConfiguration(
+            ("WorkflowIntegration:WorkflowEngine:BaseUrl", "https://workflow.example.test"),
+            ("Authentication:DevelopmentBearerToken", "test-token")));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.ExecuteActionAsync(
+                Guid.Empty,
+                new ExecuteWorkflowActionRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = "Approve",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.ExecuteActionAsync(
+                Guid.NewGuid(),
+                new ExecuteWorkflowActionRequest
+                {
+                    TaskId = Guid.Empty,
+                    Action = "Approve",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.ExecuteActionAsync(
+                Guid.NewGuid(),
+                new ExecuteWorkflowActionRequest
+                {
+                    TaskId = Guid.NewGuid(),
+                    Action = " ",
+                    ActorUserId = Guid.NewGuid()
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ExecuteActionAsync_EmptyActorUserId_ShouldThrowBeforeSendingRequest()
     {
         var handler = new StubHttpMessageHandler((_, _) =>
