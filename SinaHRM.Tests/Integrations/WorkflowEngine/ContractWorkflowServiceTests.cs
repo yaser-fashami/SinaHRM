@@ -684,21 +684,34 @@ public sealed class ContractWorkflowServiceTests
 
     private sealed class FakeContractRejectionRepository : IContractRejectionRepository
     {
-        public List<(int ContractId, int ReasonId, string? OtherReasonText, Guid WorkflowInstanceId)> Calls { get; } = [];
+        public List<(int ContractId, int ReasonId, string? OtherReasonText, Guid WorkflowInstanceId, Guid TaskId, Guid ActorUserId, Guid ActionRequestId)> Calls { get; } = [];
         public Exception? Exception { get; init; }
+        public Guid? ExistingActionRequestId { get; set; }
 
-        public Task CreatePendingAsync(
+        public Task<Guid?> GetPendingActionRequestIdAsync(
+            int contractId,
+            Guid workflowInstanceId,
+            Guid workflowTaskId,
+            Guid requestedByUserId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(ExistingActionRequestId);
+
+        public Task<Guid> CreatePendingAsync(
             int contractId,
             int rejectionReasonId,
             string? otherReasonText,
             Guid workflowInstanceId,
+            Guid workflowTaskId,
+            Guid requestedByUserId,
+            Guid actionRequestId,
             CancellationToken cancellationToken)
         {
             if (Exception is not null)
-                return Task.FromException(Exception);
+                return Task.FromException<Guid>(Exception);
 
-            Calls.Add((contractId, rejectionReasonId, otherReasonText, workflowInstanceId));
-            return Task.CompletedTask;
+            Calls.Add((contractId, rejectionReasonId, otherReasonText, workflowInstanceId,
+                workflowTaskId, requestedByUserId, actionRequestId));
+            return Task.FromResult(actionRequestId);
         }
     }
 
