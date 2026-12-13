@@ -1,4 +1,5 @@
 using System.Globalization;
+using SinaHRM.Application.Abstractions.Persistence;
 using SinaHRM.Application.ContractManagement.Interfaces;
 using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 using SinaHRM.Application.Integrations.WorkflowEngine.Interfaces;
@@ -16,13 +17,16 @@ public sealed class ContractWorkflowService : IContractWorkflowService
 
     private readonly IEmploymentContractRepository _contractRepository;
     private readonly IWorkflowEngineGateway _workflowEngineGateway;
+    private readonly IContractRejectionRepository? _contractRejectionRepository;
 
     public ContractWorkflowService(
         IEmploymentContractRepository contractRepository,
-        IWorkflowEngineGateway workflowEngineGateway)
+        IWorkflowEngineGateway workflowEngineGateway,
+        IContractRejectionRepository? contractRejectionRepository = null)
     {
         _contractRepository = contractRepository;
         _workflowEngineGateway = workflowEngineGateway;
+        _contractRejectionRepository = contractRejectionRepository;
     }
 
     public async Task<Result<IReadOnlyCollection<WorkflowTaskResponse>>> GetTasksForContractAsync(
@@ -109,6 +113,8 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         Guid taskId,
         string action,
         Guid actorUserId,
+        int? rejectionReasonId,
+        string? otherReasonText,
         CancellationToken cancellationToken)
     {
         if (contractId <= 0)
@@ -131,6 +137,13 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         else
             return Result.Failure(new Error("400", "Only Approve and Reject actions are supported."));
 
+        if (normalizedAction == "Approve" &&
+            (rejectionReasonId.HasValue || !string.IsNullOrWhiteSpace(otherReasonText)))
+            return Result.Failure(new Error("400", "A rejection reason can only be supplied for Reject actions."));
+
+        if (normalizedAction == "Reject" && (!rejectionReasonId.HasValue || rejectionReasonId.Value <= 0))
+            return Result.Failure(new Error("400", "A valid rejection reason is required for Reject actions."));
+
         var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
             contractId,
             cancellationToken);
@@ -143,6 +156,21 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             workflowInstanceId == Guid.Empty)
             return Result.Failure(
                 new Error("409", "The employment contract does not have an associated workflow instance."));
+
+        if (normalizedAction == "Reject")
+        {
+            if (_contractRejectionRepository is null)
+                return Result.Failure(new Error("503", "Contract rejection persistence is not configured."));
+
+            // Path A: rejection details are owned by SinaHRM and never sent to WorkflowEngine.
+            // Persist first; retries may safely update the still-pending local rejection.
+            await _contractRejectionRepository.CreatePendingAsync(
+                contractId,
+                rejectionReasonId!.Value,
+                otherReasonText,
+                workflowInstanceId,
+                cancellationToken);
+        }
 
         var request = new ExecuteWorkflowActionRequest
         {
