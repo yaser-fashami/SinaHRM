@@ -14,6 +14,29 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
         _dbContext = dbContext;
     }
 
+    public Task<Guid?> GetPendingActionRequestIdAsync(
+        int contractId,
+        Guid workflowInstanceId,
+        Guid workflowTaskId,
+        Guid requestedByUserId,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0 || workflowInstanceId == Guid.Empty ||
+            workflowTaskId == Guid.Empty || requestedByUserId == Guid.Empty)
+            throw new ArgumentException("Valid contract, workflow, task, and actor identifiers are required.");
+
+        return _dbContext.EmploymentContractRejections
+            .AsNoTracking()
+            .Where(x => x.EmploymentContractId == contractId &&
+                        x.WorkflowInstanceId == workflowInstanceId &&
+                        x.WorkflowTaskId == workflowTaskId &&
+                        x.RequestedByUserId == requestedByUserId &&
+                        x.RejectedAtUtc == null &&
+                        x.RejectedByUserId == null)
+            .Select(x => x.ActionRequestId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<Guid> CreatePendingAsync(
         int contractId,
         int rejectionReasonId,
@@ -79,23 +102,7 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
             if (existing.RejectedAtUtc is not null || existing.RejectedByUserId is not null)
                 throw new InvalidOperationException("A completed rejection record is immutable.");
 
-            var modifiedAt = DateTimeOffset.UtcNow;
-            var updated = await _dbContext.EmploymentContractRejections
-                .Where(x => x.Id == existing.Id
-                    && x.WorkflowInstanceId == workflowInstanceId
-                    && x.RejectedAtUtc == null
-                    && x.RejectedByUserId == null)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.RejectionReasonId, candidate.RejectionReasonId)
-                    .SetProperty(x => x.OtherReasonText, candidate.OtherReasonText)
-                    .SetProperty(x => x.ActionRequestId, actionRequestId)
-                    .SetProperty(x => x.WorkflowTaskId, workflowTaskId)
-                    .SetProperty(x => x.RequestedByUserId, requestedByUserId)
-                    .SetProperty(x => x.RequestedAtUtc, candidate.RequestedAtUtc)
-                    .SetProperty(x => x.ModifiedAt, modifiedAt), cancellationToken);
-
-            if (updated != 1)
-                throw new InvalidOperationException("The pending rejection record was changed concurrently.");
+            // The matching pending record is already durable; do not rewrite its identity or timestamp.
         }
         else
         {
