@@ -45,5 +45,7 @@ public interface IContractWorkflowService
         Guid taskId,
         string action,
         Guid actorUserId,
+        int? rejectionReasonId,
+        string? otherReasonText,
         CancellationToken cancellationToken);
 }
