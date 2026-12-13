@@ -86,6 +86,8 @@ public sealed class WorkflowEngineHttpClient : IWorkflowEngineGateway
 
         if (workflowInstanceId == Guid.Empty)
             throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (request.ActionRequestId == Guid.Empty)
+            throw new ArgumentException("ActionRequestId is required.", nameof(request));
         if (request.TaskId == Guid.Empty)
             throw new ArgumentException("TaskId is required.", nameof(request));
         if (request.ActorUserId == Guid.Empty)
