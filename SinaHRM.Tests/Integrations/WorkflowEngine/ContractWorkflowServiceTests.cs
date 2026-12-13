@@ -392,7 +392,10 @@ public sealed class ContractWorkflowServiceTests
         {
             WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
         };
-        var gateway = new FakeWorkflowEngineGateway();
+        var gateway = new FakeWorkflowEngineGateway
+        {
+            Authorization = new WorkflowAuthorizationCheckResponse(true, "ALLOWED", "Actor is assigned.")
+        };
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
@@ -577,6 +580,7 @@ public sealed class ContractWorkflowServiceTests
         };
         var gateway = new FakeWorkflowEngineGateway
         {
+            Authorization = new WorkflowAuthorizationCheckResponse(true, "ALLOWED", "Actor is assigned."),
             ExecuteActionException = new HttpRequestException("WorkflowEngine rejected the action.")
         };
         var service = new ContractWorkflowService(repository, gateway);
