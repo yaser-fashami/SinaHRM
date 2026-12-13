@@ -14,33 +14,42 @@ public sealed class ContractRejectionRepository : IContractRejectionRepository
         _dbContext = dbContext;
     }
 
-    public async Task<Guid?> GetPendingActionRequestIdAsync(
+    public async Task<Guid?> GetExistingActionRequestIdAsync(
         int contractId,
         Guid workflowInstanceId,
         Guid workflowTaskId,
         Guid requestedByUserId,
+        int rejectionReasonId,
+        string? otherReasonText,
         CancellationToken cancellationToken)
     {
         if (contractId <= 0 || workflowInstanceId == Guid.Empty ||
-            workflowTaskId == Guid.Empty || requestedByUserId == Guid.Empty)
-            throw new ArgumentException("Valid contract, workflow, task, and actor identifiers are required.");
+            workflowTaskId == Guid.Empty || requestedByUserId == Guid.Empty ||
+            rejectionReasonId <= 0)
+            throw new ArgumentException("Valid contract, workflow, task, actor, and reason identifiers are required.");
 
-        var pending = await _dbContext.EmploymentContractRejections
+        var normalizedOtherText = string.IsNullOrWhiteSpace(otherReasonText) ? null : otherReasonText.Trim();
+        var existing = await _dbContext.EmploymentContractRejections
             .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId &&
-                                       x.WorkflowInstanceId == workflowInstanceId &&
-                                       x.RejectedAtUtc == null &&
-                                       x.RejectedByUserId == null,
-                cancellationToken);
+            .SingleOrDefaultAsync(x => x.EmploymentContractId == contractId, cancellationToken);
 
-        if (pending is null)
+        if (existing is null)
             return null;
 
-        if (pending.ActionRequestId is not Guid actionRequestId ||
-            pending.WorkflowTaskId != workflowTaskId ||
-            pending.RequestedByUserId != requestedByUserId)
+        if (existing.WorkflowInstanceId != workflowInstanceId ||
+            existing.WorkflowTaskId != workflowTaskId ||
+            existing.RequestedByUserId != requestedByUserId)
             throw new InvalidOperationException(
-                "A legacy or different pending rejection exists and requires reconciliation before retry.");
+                "A rejection record exists for a different workflow action and requires reconciliation.");
+
+        if (existing.RejectionReasonId != rejectionReasonId ||
+            !string.Equals(existing.OtherReasonText, normalizedOtherText, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "The rejection reason differs from the existing action request.");
+
+        if (existing.ActionRequestId is not Guid actionRequestId || actionRequestId == Guid.Empty)
+            throw new InvalidOperationException(
+                "A legacy rejection record has no ActionRequestId and requires reconciliation.");
 
         return actionRequestId;
     }
