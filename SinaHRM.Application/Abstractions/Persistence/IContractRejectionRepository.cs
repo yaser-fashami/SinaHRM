@@ -16,5 +16,6 @@ public interface IContractRejectionRepository
         Guid workflowInstanceId,
         Guid workflowTaskId,
         Guid requestedByUserId,
+        Guid actionRequestId,
         CancellationToken cancellationToken);
 }
