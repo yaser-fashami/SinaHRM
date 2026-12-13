@@ -4,7 +4,7 @@ namespace SinaHRM.Application.ContractManagement.Services;
 
 /// <summary>
 /// Persists the reason selected by the user before the authorized WorkflowEngine Reject action.
-/// This service does not execute workflow actions or accept an actor identity.
+/// This service does not execute workflow actions or accept an unauthenticated actor identity.
 /// </summary>
 public sealed class ContractRejectionService
 {
@@ -15,11 +15,14 @@ public sealed class ContractRejectionService
         _repository = repository;
     }
 
-    public Task RecordPendingAsync(
+    public Task<Guid> RecordPendingAsync(
         int contractId,
         int rejectionReasonId,
         string? otherReasonText,
         Guid workflowInstanceId,
+        Guid workflowTaskId,
+        Guid requestedByUserId,
+        Guid actionRequestId,
         CancellationToken cancellationToken = default)
     {
         if (contractId <= 0)
@@ -28,8 +31,21 @@ public sealed class ContractRejectionService
             throw new ArgumentOutOfRangeException(nameof(rejectionReasonId));
         if (workflowInstanceId == Guid.Empty)
             throw new ArgumentException("WorkflowInstanceId is required.", nameof(workflowInstanceId));
+        if (workflowTaskId == Guid.Empty)
+            throw new ArgumentException("WorkflowTaskId is required.", nameof(workflowTaskId));
+        if (requestedByUserId == Guid.Empty)
+            throw new ArgumentException("RequestedByUserId is required.", nameof(requestedByUserId));
+        if (actionRequestId == Guid.Empty)
+            throw new ArgumentException("ActionRequestId is required.", nameof(actionRequestId));
 
         return _repository.CreatePendingAsync(
-            contractId, rejectionReasonId, otherReasonText, workflowInstanceId, cancellationToken);
+            contractId,
+            rejectionReasonId,
+            otherReasonText,
+            workflowInstanceId,
+            workflowTaskId,
+            requestedByUserId,
+            actionRequestId,
+            cancellationToken);
     }
 }
