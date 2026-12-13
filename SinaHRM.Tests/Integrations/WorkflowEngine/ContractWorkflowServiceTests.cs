@@ -184,6 +184,85 @@ public sealed class ContractWorkflowServiceTests
         Assert.Equal(0, repository.PersistCalls);
     }
 
+    [Fact]
+    public async Task GetTasksForContractAsync_ContractWithWorkflow_ShouldReturnTasksFromGateway()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        IReadOnlyCollection<WorkflowTaskResponse> expectedTasks =
+        [
+            new()
+            {
+                Id = Guid.NewGuid(),
+                WorkflowInstanceId = workflowInstanceId,
+                NodeCode = "MANAGER_APPROVAL",
+                Type = "Approval",
+                Status = "Pending",
+                AvailableActions = ["Approve", "Reject"]
+            }
+        ];
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
+        };
+        var gateway = new FakeWorkflowEngineGateway { Tasks = expectedTasks };
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.GetTasksForContractAsync(42, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Same(expectedTasks, result.Value);
+        Assert.Equal([workflowInstanceId], gateway.TaskReads);
+        Assert.Equal(1, repository.WorkflowReferenceReads);
+    }
+
+    [Fact]
+    public async Task GetTasksForContractAsync_ContractNotFound_ShouldReturnNotFoundWithoutCallingGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.GetTasksForContractAsync(42, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("404", result.Error.Code);
+        Assert.Empty(gateway.TaskReads);
+    }
+
+    [Fact]
+    public async Task GetTasksForContractAsync_ContractWithoutWorkflow_ShouldReturnConflictWithoutCallingGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, null)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.GetTasksForContractAsync(42, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("409", result.Error.Code);
+        Assert.Empty(gateway.TaskReads);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task GetTasksForContractAsync_InvalidContractId_ShouldReturnBadRequest(int contractId)
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.GetTasksForContractAsync(contractId, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Equal(0, repository.WorkflowReferenceReads);
+        Assert.Empty(gateway.TaskReads);
+    }
+
     private static EmploymentContract CreateContract(
         int id,
         EmploymentContractStatus status = EmploymentContractStatus.Draft) =>
@@ -204,6 +283,8 @@ public sealed class ContractWorkflowServiceTests
         }
 
         public List<StartContractWorkflowRequest> Calls { get; } = [];
+        public List<Guid> TaskReads { get; } = [];
+        public IReadOnlyCollection<WorkflowTaskResponse> Tasks { get; init; } = [];
 
         public Task<Guid> StartAsync(
             StartContractWorkflowRequest request,
@@ -215,8 +296,11 @@ public sealed class ContractWorkflowServiceTests
 
         public Task<IReadOnlyCollection<WorkflowTaskResponse>> GetTasksAsync(
             Guid workflowInstanceId,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyCollection<WorkflowTaskResponse>>([]);
+            CancellationToken cancellationToken)
+        {
+            TaskReads.Add(workflowInstanceId);
+            return Task.FromResult(Tasks);
+        }
 
         public Task ExecuteActionAsync(
             Guid workflowInstanceId,
@@ -236,6 +320,8 @@ public sealed class ContractWorkflowServiceTests
 
         public int ReadCalls { get; private set; }
         public int PersistCalls { get; private set; }
+        public int WorkflowReferenceReads { get; private set; }
+        public ContractWorkflowReference? WorkflowReference { get; set; }
         public bool PersistResult { get; set; } = true;
         public Action? OnPersistAttempt { get; set; }
 
@@ -245,6 +331,15 @@ public sealed class ContractWorkflowServiceTests
         {
             ReadCalls++;
             return Task.FromResult(_contract?.Id == contractId ? _contract : null);
+        }
+
+        public Task<ContractWorkflowReference?> GetWorkflowReferenceAsync(
+            int contractId,
+            CancellationToken cancellationToken)
+        {
+            WorkflowReferenceReads++;
+            return Task.FromResult(
+                WorkflowReference?.ContractId == contractId ? WorkflowReference : null);
         }
 
         public Task<bool> TrySetWorkflowInstanceIdAsync(
