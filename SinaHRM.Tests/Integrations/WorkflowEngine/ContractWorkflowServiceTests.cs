@@ -381,6 +381,144 @@ public sealed class ContractWorkflowServiceTests
         Assert.Empty(gateway.AuthorizationChecks);
     }
 
+    [Fact]
+    public async Task ExecuteActionForContractAsync_Approve_ShouldForwardNormalizedRequest()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, taskId, " approve ", actorUserId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(gateway.ExecutedActions);
+        Assert.Equal(workflowInstanceId, call.WorkflowInstanceId);
+        Assert.Equal(taskId, call.Request.TaskId);
+        Assert.Equal("Approve", call.Request.Action);
+        Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_Reject_ShouldForwardRejectWithoutReason()
+    {
+        var workflowInstanceId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var actorUserId = Guid.NewGuid();
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, taskId, "Reject", actorUserId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(gateway.ExecutedActions);
+        Assert.Equal("Reject", call.Request.Action);
+        Assert.Equal(taskId, call.Request.TaskId);
+        Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Theory]
+    [InlineData("SendBack")]
+    [InlineData("Cancel")]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task ExecuteActionForContractAsync_UnsupportedAction_ShouldReturnBadRequest(string action)
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), action, Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Equal(0, repository.WorkflowReferenceReads);
+        Assert.Empty(gateway.ExecutedActions);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_InvalidTaskOrActor_ShouldNotCallGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var invalidTask = await service.ExecuteActionForContractAsync(
+            42, Guid.Empty, "Approve", Guid.NewGuid(), CancellationToken.None);
+        var invalidActor = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.Empty, CancellationToken.None);
+
+        Assert.Equal("400", invalidTask.Error.Code);
+        Assert.Equal("400", invalidActor.Error.Code);
+        Assert.Empty(gateway.ExecutedActions);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_ContractNotFound_ShouldReturnNotFound()
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("404", result.Error.Code);
+        Assert.Empty(gateway.ExecutedActions);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_ContractWithoutWorkflow_ShouldReturnConflict()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, null)
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("409", result.Error.Code);
+        Assert.Empty(gateway.ExecutedActions);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_GatewayThrows_ShouldPropagateFailure()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var gateway = new FakeWorkflowEngineGateway
+        {
+            ExecuteActionException = new HttpRequestException("WorkflowEngine rejected the action.")
+        };
+        var service = new ContractWorkflowService(repository, gateway);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.ExecuteActionForContractAsync(
+                42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None));
+    }
+
     private static EmploymentContract CreateContract(
         int id,
         EmploymentContractStatus status = EmploymentContractStatus.Draft) =>
@@ -433,11 +571,20 @@ public sealed class ContractWorkflowServiceTests
             return Task.FromResult(Authorization);
         }
 
+        public List<(Guid WorkflowInstanceId, ExecuteWorkflowActionRequest Request)> ExecutedActions { get; } = [];
+        public Exception? ExecuteActionException { get; init; }
+
         public Task ExecuteActionAsync(
             Guid workflowInstanceId,
             ExecuteWorkflowActionRequest request,
-            CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+            CancellationToken cancellationToken)
+        {
+            if (ExecuteActionException is not null)
+                return Task.FromException(ExecuteActionException);
+
+            ExecutedActions.Add((workflowInstanceId, request));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeEmploymentContractRepository : IEmploymentContractRepository
