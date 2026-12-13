@@ -395,7 +395,7 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, taskId, " approve ", actorUserId, CancellationToken.None);
+            42, taskId, " approve ", actorUserId, null, null, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         var call = Assert.Single(gateway.ExecutedActions);
@@ -406,26 +406,66 @@ public sealed class ContractWorkflowServiceTests
     }
 
     [Fact]
-    public async Task ExecuteActionForContractAsync_Reject_ShouldForwardRejectWithoutReason()
+    public async Task ExecuteActionForContractAsync_Reject_ShouldPersistReasonBeforeForwardingWithoutSendingReason()
     {
         var workflowInstanceId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
         var actorUserId = Guid.NewGuid();
+        var rejectionRepository = new FakeContractRejectionRepository();
         var repository = new FakeEmploymentContractRepository(null)
         {
             WorkflowReference = new ContractWorkflowReference(42, workflowInstanceId)
         };
         var gateway = new FakeWorkflowEngineGateway();
-        var service = new ContractWorkflowService(repository, gateway);
+        var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, taskId, "Reject", actorUserId, CancellationToken.None);
+            42, taskId, "Reject", actorUserId, 7, null, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
+        var rejection = Assert.Single(rejectionRepository.Calls);
+        Assert.Equal(42, rejection.ContractId);
+        Assert.Equal(7, rejection.ReasonId);
+        Assert.Equal(workflowInstanceId, rejection.WorkflowInstanceId);
         var call = Assert.Single(gateway.ExecutedActions);
         Assert.Equal("Reject", call.Request.Action);
         Assert.Equal(taskId, call.Request.TaskId);
         Assert.Equal(actorUserId, call.Request.ActorUserId);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_RejectWithoutReason_ShouldNotCallPersistenceOrGateway()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var rejectionRepository = new FakeContractRejectionRepository();
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Reject", Guid.NewGuid(), null, null, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Empty(rejectionRepository.Calls);
+        Assert.Empty(gateway.ExecutedActions);
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_ApproveWithRejectionReason_ShouldReturnBadRequest()
+    {
+        var repository = new FakeEmploymentContractRepository(null);
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway);
+
+        var result = await service.ExecuteActionForContractAsync(
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), 7, null, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("400", result.Error.Code);
+        Assert.Empty(gateway.ExecutedActions);
     }
 
     [Theory]
@@ -440,7 +480,7 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, Guid.NewGuid(), action, Guid.NewGuid(), CancellationToken.None);
+            42, Guid.NewGuid(), action, Guid.NewGuid(), null, null, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal("400", result.Error.Code);
@@ -459,9 +499,9 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var invalidTask = await service.ExecuteActionForContractAsync(
-            42, Guid.Empty, "Approve", Guid.NewGuid(), CancellationToken.None);
+            42, Guid.Empty, "Approve", Guid.NewGuid(), null, null, CancellationToken.None);
         var invalidActor = await service.ExecuteActionForContractAsync(
-            42, Guid.NewGuid(), "Approve", Guid.Empty, CancellationToken.None);
+            42, Guid.NewGuid(), "Approve", Guid.Empty, null, null, CancellationToken.None);
 
         Assert.Equal("400", invalidTask.Error.Code);
         Assert.Equal("400", invalidActor.Error.Code);
@@ -476,7 +516,7 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), null, null, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal("404", result.Error.Code);
@@ -494,7 +534,7 @@ public sealed class ContractWorkflowServiceTests
         var service = new ContractWorkflowService(repository, gateway);
 
         var result = await service.ExecuteActionForContractAsync(
-            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None);
+            42, Guid.NewGuid(), "Approve", Guid.NewGuid(), null, null, CancellationToken.None);
 
         Assert.True(result.IsFailure);
         Assert.Equal("409", result.Error.Code);
@@ -516,7 +556,28 @@ public sealed class ContractWorkflowServiceTests
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             service.ExecuteActionForContractAsync(
-                42, Guid.NewGuid(), "Approve", Guid.NewGuid(), CancellationToken.None));
+                42, Guid.NewGuid(), "Approve", Guid.NewGuid(), null, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ExecuteActionForContractAsync_RejectPersistenceFails_ShouldNotExecuteWorkflowAction()
+    {
+        var repository = new FakeEmploymentContractRepository(null)
+        {
+            WorkflowReference = new ContractWorkflowReference(42, Guid.NewGuid())
+        };
+        var rejectionRepository = new FakeContractRejectionRepository
+        {
+            Exception = new InvalidOperationException("Invalid rejection reason.")
+        };
+        var gateway = new FakeWorkflowEngineGateway();
+        var service = new ContractWorkflowService(repository, gateway, rejectionRepository);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ExecuteActionForContractAsync(
+                42, Guid.NewGuid(), "Reject", Guid.NewGuid(), 7, null, CancellationToken.None));
+
+        Assert.Empty(gateway.ExecutedActions);
     }
 
     private static EmploymentContract CreateContract(
@@ -583,6 +644,26 @@ public sealed class ContractWorkflowServiceTests
                 return Task.FromException(ExecuteActionException);
 
             ExecutedActions.Add((workflowInstanceId, request));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeContractRejectionRepository : IContractRejectionRepository
+    {
+        public List<(int ContractId, int ReasonId, string? OtherReasonText, Guid WorkflowInstanceId)> Calls { get; } = [];
+        public Exception? Exception { get; init; }
+
+        public Task CreatePendingAsync(
+            int contractId,
+            int rejectionReasonId,
+            string? otherReasonText,
+            Guid workflowInstanceId,
+            CancellationToken cancellationToken)
+        {
+            if (Exception is not null)
+                return Task.FromException(Exception);
+
+            Calls.Add((contractId, rejectionReasonId, otherReasonText, workflowInstanceId));
             return Task.CompletedTask;
         }
     }
