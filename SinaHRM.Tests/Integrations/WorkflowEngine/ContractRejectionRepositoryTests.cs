@@ -50,6 +50,37 @@ public sealed class ContractRejectionRepositoryTests
     }
 
     [Fact]
+    public async Task CreatePendingAsync_ConcurrentSameActionRequestIdAndDifferentPayloads_ShouldRejectTheMismatchedRequest()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var seed = await SeedAsync(database);
+        var actionRequestId = Guid.NewGuid();
+
+        var first = CreatePendingAsync(database, seed, actionRequestId, seed.FirstReasonId);
+        var second = CreatePendingAsync(database, seed, actionRequestId, seed.SecondReasonId);
+
+        try
+        {
+            await Task.WhenAll(first, second);
+        }
+        catch
+        {
+            // The request that observes a different durable payload must be rejected.
+        }
+
+        Assert.NotEqual(first.IsCompletedSuccessfully, second.IsCompletedSuccessfully);
+        var failedTask = first.IsFaulted ? first : second;
+        Assert.IsType<InvalidOperationException>(failedTask.Exception!.GetBaseException());
+
+        await using var verificationContext = database.CreateDbContext();
+        var persisted = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == seed.ContractId);
+        Assert.Equal(actionRequestId, persisted.ActionRequestId);
+        Assert.Contains(persisted.RejectionReasonId, new[] { seed.FirstReasonId, seed.SecondReasonId });
+    }
+
+    [Fact]
     public async Task CreatePendingAsync_ConcurrentDifferentPayloads_ShouldAllowOnlyOneAndRejectTheOther()
     {
         await using var database = await WorkflowInboxTestDatabase.CreateAsync();
