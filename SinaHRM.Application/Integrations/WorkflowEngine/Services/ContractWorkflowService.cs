@@ -17,12 +17,12 @@ public sealed class ContractWorkflowService : IContractWorkflowService
 
     private readonly IEmploymentContractRepository _contractRepository;
     private readonly IWorkflowEngineGateway _workflowEngineGateway;
-    private readonly IContractRejectionRepository? _contractRejectionRepository;
+    private readonly IContractRejectionRepository _contractRejectionRepository;
 
     public ContractWorkflowService(
         IEmploymentContractRepository contractRepository,
         IWorkflowEngineGateway workflowEngineGateway,
-        IContractRejectionRepository? contractRejectionRepository = null)
+        IContractRejectionRepository contractRejectionRepository)
     {
         _contractRepository = contractRepository;
         _workflowEngineGateway = workflowEngineGateway;
@@ -179,9 +179,6 @@ public sealed class ContractWorkflowService : IContractWorkflowService
 
         if (normalizedAction == "Reject")
         {
-            if (_contractRejectionRepository is null)
-                return Result.Failure(new Error("503", "Contract rejection persistence is not configured."));
-
             // Path A: rejection details are owned by SinaHRM and never sent to WorkflowEngine.
             // Persist first; retries may safely update the still-pending local rejection.
             await _contractRejectionRepository.CreatePendingAsync(
