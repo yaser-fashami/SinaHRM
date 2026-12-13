@@ -126,7 +126,7 @@ public sealed class WorkflowEngineHttpClientTests
         var handler = new StubHttpMessageHandler((request, _) =>
         {
             capturedRequest = request;
-            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new object[]
             {
                 new
                 {
