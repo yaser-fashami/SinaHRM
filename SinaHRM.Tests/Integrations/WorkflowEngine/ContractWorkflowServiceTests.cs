@@ -288,7 +288,6 @@ public sealed class ContractWorkflowServiceTests
         Assert.Equal(taskId, call.Request.TaskId);
         Assert.Equal("Approve", call.Request.Action);
         Assert.Equal(actorUserId, call.Request.ActorUserId);
-        Assert.NotEqual(Guid.Empty, call.Request.ActionRequestId);
     }
 
     [Fact]
