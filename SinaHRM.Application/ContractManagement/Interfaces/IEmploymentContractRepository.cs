@@ -1,5 +1,6 @@
 using SinaHRM.Domain.Common;
 using SinaHRM.Domain.Entities;
+using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 
 namespace SinaHRM.Application.ContractManagement.Interfaces;
 
@@ -19,6 +20,10 @@ public interface IEmploymentContractRepository
         CancellationToken cancellationToken = default);
 
     Task<EmploymentContract?> GetForWorkflowStartAsync(
+        int contractId,
+        CancellationToken cancellationToken);
+
+    Task<ContractWorkflowReference?> GetWorkflowReferenceAsync(
         int contractId,
         CancellationToken cancellationToken);
 
