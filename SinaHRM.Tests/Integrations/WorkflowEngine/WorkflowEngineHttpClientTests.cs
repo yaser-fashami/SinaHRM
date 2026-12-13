@@ -336,6 +336,7 @@ public sealed class WorkflowEngineHttpClientTests
         var workflowInstanceId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
         var actorUserId = Guid.NewGuid();
+        var actionRequestId = Guid.NewGuid();
         HttpRequestMessage? capturedRequest = null;
         string? capturedBody = null;
 
@@ -353,7 +354,9 @@ public sealed class WorkflowEngineHttpClientTests
         await client.ExecuteActionAsync(
             workflowInstanceId,
             new ExecuteWorkflowActionRequest
-            {
+                {
+                    ActionRequestId = Guid.NewGuid(),
+ ActionRequestId = actionRequestId,
                 TaskId = taskId,
                 Action = "Reject",
                 ActorUserId = actorUserId
@@ -369,6 +372,7 @@ public sealed class WorkflowEngineHttpClientTests
         Assert.Equal("test-token", capturedRequest.Headers.Authorization.Parameter);
 
         using var body = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(actionRequestId, body.RootElement.GetProperty("actionRequestId").GetGuid());
         Assert.Equal(taskId, body.RootElement.GetProperty("taskId").GetGuid());
         Assert.Equal("Reject", body.RootElement.GetProperty("action").GetString());
         Assert.Equal(actorUserId, body.RootElement.GetProperty("actorUserId").GetGuid());
@@ -389,7 +393,8 @@ public sealed class WorkflowEngineHttpClientTests
                 Guid.Empty,
                 new ExecuteWorkflowActionRequest
                 {
-                    TaskId = Guid.NewGuid(),
+                    ActionRequestId = Guid.NewGuid(),
+TaskId = Guid.NewGuid(),
                     Action = "Approve",
                     ActorUserId = Guid.NewGuid()
                 },
@@ -400,7 +405,8 @@ public sealed class WorkflowEngineHttpClientTests
                 Guid.NewGuid(),
                 new ExecuteWorkflowActionRequest
                 {
-                    TaskId = Guid.Empty,
+                    ActionRequestId = Guid.NewGuid(),
+TaskId = Guid.Empty,
                     Action = "Approve",
                     ActorUserId = Guid.NewGuid()
                 },
@@ -411,7 +417,8 @@ public sealed class WorkflowEngineHttpClientTests
                 Guid.NewGuid(),
                 new ExecuteWorkflowActionRequest
                 {
-                    TaskId = Guid.NewGuid(),
+                    ActionRequestId = Guid.NewGuid(),
+TaskId = Guid.NewGuid(),
                     Action = " ",
                     ActorUserId = Guid.NewGuid()
                 },
@@ -433,7 +440,8 @@ public sealed class WorkflowEngineHttpClientTests
                 Guid.NewGuid(),
                 new ExecuteWorkflowActionRequest
                 {
-                    TaskId = Guid.NewGuid(),
+                    ActionRequestId = Guid.NewGuid(),
+TaskId = Guid.NewGuid(),
                     Action = "Reject",
                     ActorUserId = Guid.Empty
                 },
