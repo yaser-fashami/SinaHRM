@@ -53,6 +53,57 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         return Result<IReadOnlyCollection<WorkflowTaskResponse>>.Success(tasks);
     }
 
+    public async Task<Result<WorkflowAuthorizationCheckResponse>> CheckAuthorizationForContractAsync(
+        int contractId,
+        Guid taskId,
+        string action,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0)
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("400", "Contract id must be a positive integer."));
+
+        if (taskId == Guid.Empty)
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("400", "Task id is required."));
+
+        if (actorUserId == Guid.Empty)
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("400", "Actor user id is required."));
+
+        if (string.IsNullOrWhiteSpace(action))
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("400", "Action is required."));
+
+        var workflowReference = await _contractRepository.GetWorkflowReferenceAsync(
+            contractId,
+            cancellationToken);
+
+        if (workflowReference is null)
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("404", $"Employment contract '{contractId}' was not found."));
+
+        if (workflowReference.WorkflowInstanceId is not Guid workflowInstanceId ||
+            workflowInstanceId == Guid.Empty)
+            return Result<WorkflowAuthorizationCheckResponse>.Failure(
+                new Error("409", "The employment contract does not have an associated workflow instance."));
+
+        var request = new CheckWorkflowAuthorizationRequest
+        {
+            TaskId = taskId,
+            Action = action.Trim(),
+            ActorUserId = actorUserId
+        };
+
+        var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
+            workflowInstanceId,
+            request,
+            cancellationToken);
+
+        return Result<WorkflowAuthorizationCheckResponse>.Success(authorization);
+    }
+
     public async Task<Result<Guid>> StartForDraftContractAsync(
         int contractId,
         CancellationToken cancellationToken)
