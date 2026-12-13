@@ -77,7 +77,7 @@ public sealed class ContractRejectionRepositoryTests
         var persisted = await verificationContext.EmploymentContractRejections
             .AsNoTracking()
             .SingleAsync(x => x.EmploymentContractId == seed.ContractId);
-        Assert.Contains(persisted.ActionRequestId, new[] { firstActionRequestId, secondActionRequestId });
+        Assert.Contains(persisted.ActionRequestId!.Value, new[] { firstActionRequestId, secondActionRequestId });
         Assert.Contains(persisted.RejectionReasonId, new[] { seed.FirstReasonId, seed.SecondReasonId });
         Assert.Equal(1, await verificationContext.EmploymentContractRejections.CountAsync(
             x => x.EmploymentContractId == seed.ContractId));
