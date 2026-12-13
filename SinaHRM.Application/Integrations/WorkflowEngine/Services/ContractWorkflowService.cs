@@ -115,7 +115,8 @@ public sealed class ContractWorkflowService : IContractWorkflowService
         Guid actorUserId,
         int? rejectionReasonId,
         string? otherReasonText,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? actionRequestId = null)
     {
         if (contractId <= 0)
             return Result.Failure(new Error("400", "Contract id must be a positive integer."));
@@ -157,50 +158,88 @@ public sealed class ContractWorkflowService : IContractWorkflowService
             return Result.Failure(
                 new Error("409", "The employment contract does not have an associated workflow instance."));
 
-        // Preflight authorization avoids persisting a pending rejection for an actor
-        // who is already known not to be assigned. ExecuteAction still re-authorizes
-        // authoritatively to protect against assignment/task changes between the calls.
-        var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
-            workflowInstanceId,
-            new CheckWorkflowAuthorizationRequest
-            {
-                TaskId = taskId,
-                Action = normalizedAction,
-                ActorUserId = actorUserId
-            },
-            cancellationToken);
-
-        if (!authorization.IsAllowed)
-            return Result.Failure(new Error(
-                "403",
-                string.IsNullOrWhiteSpace(authorization.Message)
-                    ? "The actor is not authorized to execute this workflow action."
-                    : authorization.Message));
+        Guid requestId;
+        var hasPendingRejection = false;
 
         if (normalizedAction == "Reject")
         {
             if (_contractRejectionRepository is null)
                 return Result.Failure(new Error("503", "Contract rejection persistence is not configured."));
 
-            // Path A: rejection details are owned by SinaHRM and never sent to WorkflowEngine.
-            // Persist first; retries may safely update the still-pending local rejection.
-            await _contractRejectionRepository.CreatePendingAsync(
+            var existingRequestId = await _contractRejectionRepository.GetPendingActionRequestIdAsync(
+                contractId,
+                workflowInstanceId,
+                taskId,
+                actorUserId,
+                cancellationToken);
+
+            hasPendingRejection = existingRequestId.HasValue;
+            requestId = existingRequestId ?? actionRequestId ?? Guid.NewGuid();
+
+            // A retry with an existing pending record must reach WorkflowEngine with
+            // the same ActionRequestId even though the task may already be rejected there.
+            if (!hasPendingRejection)
+            {
+                var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
+                    workflowInstanceId,
+                    new CheckWorkflowAuthorizationRequest
+                    {
+                        TaskId = taskId,
+                        Action = normalizedAction,
+                        ActorUserId = actorUserId
+                    },
+                    cancellationToken);
+
+                if (!authorization.IsAllowed)
+                    return Result.Failure(new Error(
+                        "403",
+                        string.IsNullOrWhiteSpace(authorization.Message)
+                            ? "The actor is not authorized to execute this workflow action."
+                            : authorization.Message));
+            }
+
+            requestId = await _contractRejectionRepository.CreatePendingAsync(
                 contractId,
                 rejectionReasonId!.Value,
                 otherReasonText,
                 workflowInstanceId,
+                taskId,
+                actorUserId,
+                requestId,
                 cancellationToken);
+        }
+        else
+        {
+            requestId = actionRequestId ?? Guid.NewGuid();
+
+            var authorization = await _workflowEngineGateway.CheckAuthorizationAsync(
+                workflowInstanceId,
+                new CheckWorkflowAuthorizationRequest
+                {
+                    TaskId = taskId,
+                    Action = normalizedAction,
+                    ActorUserId = actorUserId
+                },
+                cancellationToken);
+
+            if (!authorization.IsAllowed)
+                return Result.Failure(new Error(
+                    "403",
+                    string.IsNullOrWhiteSpace(authorization.Message)
+                        ? "The actor is not authorized to execute this workflow action."
+                        : authorization.Message));
         }
 
         var request = new ExecuteWorkflowActionRequest
         {
+            ActionRequestId = requestId,
             TaskId = taskId,
             Action = normalizedAction,
             ActorUserId = actorUserId
         };
 
         // WorkflowEngine remains authoritative for task assignment, current task status,
-        // and transition validity. Authorization Check is advisory and may race with execution.
+        // and transition validity. Its durable ActionRequestId ledger makes retries safe.
         await _workflowEngineGateway.ExecuteActionAsync(
             workflowInstanceId,
             request,
