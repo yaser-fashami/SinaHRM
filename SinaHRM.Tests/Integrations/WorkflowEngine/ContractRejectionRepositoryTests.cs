@@ -147,6 +147,7 @@ public sealed class ContractRejectionRepositoryTests
     {
         await using var dbContext = database.CreateDbContext();
         var template = await dbContext.EmploymentContractTemplates
+            .AsTracking()
             .SingleAsync(x => x.Id == 1);
 
         var templateVersion = new EmploymentContractTemplateVersion
