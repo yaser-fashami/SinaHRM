@@ -1,5 +1,7 @@
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using SinaHRM.Application.Abstractions.Persistence;
 using SinaHRM.Application.ContractManagement.Interfaces;
@@ -24,9 +26,31 @@ else
 
 builder.Services.AddDbContext<SinaHRMDbContext>(c => c.UseSqlServer(conStr, c => c.UseCompatibilityLevel(110)));
 
-// Add services to the container.
+var keycloakServerUrl = builder.Configuration["Keycloak:AuthServerUrl"]?.TrimEnd('/');
+var keycloakRealm = builder.Configuration["Keycloak:Realm"]?.Trim('/');
+var keycloakAuthority = !string.IsNullOrWhiteSpace(keycloakServerUrl) &&
+                        !string.IsNullOrWhiteSpace(keycloakRealm)
+    ? $"{keycloakServerUrl}/realms/{keycloakRealm}"
+    : string.Empty;
+var keycloakAudience = builder.Configuration["Keycloak:Audience"];
 
 builder.Services.AddControllers();
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = keycloakAuthority;
+        options.Audience = keycloakAudience;
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidAudience = keycloakAudience,
+            NameClaimType = "preferred_username"
+        };
+    });
 builder.Services.AddAuthorization();
 
 builder.Services.AddApiVersioning(options =>
@@ -83,7 +107,6 @@ builder.Services.AddHostedService<WorkflowInboxProcessorHostedService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -97,9 +120,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
 app.UseCors("RazorClient");
-
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
