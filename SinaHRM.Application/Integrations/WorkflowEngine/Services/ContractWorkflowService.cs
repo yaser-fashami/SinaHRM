@@ -285,31 +285,7 @@ public sealed class ContractWorkflowService : IContractWorkflowService
                 new Error("404", $"Employment contract '{contractId}' was not found."));
 
         if (contract.WorkflowInstanceId is Guid existingWorkflowInstanceId)
-        {
-            if (contract.Status == EmploymentContractStatus.Draft)
-            {
-                var repaired = await _contractRepository.TrySetWorkflowInstanceIdAsync(
-                    contractId,
-                    existingWorkflowInstanceId,
-                    cancellationToken);
-
-                if (repaired)
-                    return Result<Guid>.Success(existingWorkflowInstanceId);
-
-                var reloadedContract = await _contractRepository.GetForWorkflowStartAsync(
-                    contractId,
-                    cancellationToken);
-
-                if (reloadedContract?.WorkflowInstanceId == existingWorkflowInstanceId &&
-                    reloadedContract.Status != EmploymentContractStatus.Draft)
-                    return Result<Guid>.Success(existingWorkflowInstanceId);
-
-                return Result<Guid>.Failure(
-                    new Error("409", "The existing workflow instance could not be reconciled with the contract status."));
-            }
-
             return Result<Guid>.Success(existingWorkflowInstanceId);
-        }
 
         if (contract.Status != EmploymentContractStatus.Draft)
             return Result<Guid>.Failure(
