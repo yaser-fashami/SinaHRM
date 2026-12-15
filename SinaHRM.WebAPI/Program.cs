@@ -28,11 +28,18 @@ builder.Services.AddDbContext<SinaHRMDbContext>(c => c.UseSqlServer(conStr, c =>
 
 var keycloakServerUrl = builder.Configuration["Keycloak:AuthServerUrl"]?.TrimEnd('/');
 var keycloakRealm = builder.Configuration["Keycloak:Realm"]?.Trim('/');
-var keycloakAuthority = !string.IsNullOrWhiteSpace(keycloakServerUrl) &&
-                        !string.IsNullOrWhiteSpace(keycloakRealm)
-    ? $"{keycloakServerUrl}/realms/{keycloakRealm}"
-    : string.Empty;
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+
+if (!Uri.TryCreate(keycloakServerUrl, UriKind.Absolute, out var keycloakServerUri) ||
+    (keycloakServerUri.Scheme != Uri.UriSchemeHttps && !builder.Environment.IsDevelopment()) ||
+    string.IsNullOrWhiteSpace(keycloakRealm) ||
+    string.IsNullOrWhiteSpace(keycloakAudience))
+{
+    throw new InvalidOperationException(
+        "Keycloak configuration is incomplete. Configure a valid AuthServerUrl, Realm and Audience. HTTPS is required outside Development.");
+}
+
+var keycloakAuthority = $"{keycloakServerUri.ToString().TrimEnd('/')}/realms/{keycloakRealm}";
 
 builder.Services.AddControllers();
 builder.Services
