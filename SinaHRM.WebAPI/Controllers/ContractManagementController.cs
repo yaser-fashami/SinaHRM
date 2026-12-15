@@ -1,4 +1,5 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using SinaHRM.Application.ContractManagement.DTOs;
@@ -11,6 +12,7 @@ namespace SinaHRM.API.Controllers;
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/ContractManagement")]
+[Authorize]
 public class ContractManagementController : ControllerBase
 {
     private readonly IContractManagementService _cmService;
@@ -19,8 +21,6 @@ public class ContractManagementController : ControllerBase
     {
         _cmService = cmService;
     }
-
-
 
     #region Personnel
     [HttpGet("GetAllPersonnels")]
@@ -52,14 +52,11 @@ public class ContractManagementController : ControllerBase
         {
             return Ok();
         }
-        else
-        {
-            return Problem(
-                title: "Internal Server Error",
-                detail: result.Error.Message,
-                statusCode: StatusCodes.Status500InternalServerError
-            );
-        }
+
+        return Problem(
+            title: "Internal Server Error",
+            detail: result.Error.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
     }
 
     [HttpPost("StartContractProcess")]
@@ -70,14 +67,11 @@ public class ContractManagementController : ControllerBase
         {
             return Ok(result.Message);
         }
-        else
-        {
-            return Problem(
-                title: "Internal Server Error",
-                detail: result.Error.Message,
-                statusCode: StatusCodes.Status500InternalServerError
-            );
-        }
+
+        return Problem(
+            title: "Internal Server Error",
+            detail: result.Error.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
     }
 
     #endregion
@@ -91,14 +85,11 @@ public class ContractManagementController : ControllerBase
         {
             return Ok(result.Value);
         }
-        else
-        {
-            return Problem(
-                title: "Internal Server Error",
-                detail: result.Error.Message,
-                statusCode: StatusCodes.Status500InternalServerError
-            );
-        }
+
+        return Problem(
+            title: "Internal Server Error",
+            detail: result.Error.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
     }
 
     [HttpGet("contract-viewer")]
@@ -109,14 +100,11 @@ public class ContractManagementController : ControllerBase
         {
             return Ok(result.Value);
         }
-        else
-        {
-            return Problem(
-                title: "Internal Server Error",
-                detail: result.Error.Message,
-                statusCode: StatusCodes.Status500InternalServerError
-            );
-        }
+
+        return Problem(
+            title: "Internal Server Error",
+            detail: result.Error.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
     }
 
     [HttpGet("GetHRContractKPIs")]
@@ -127,17 +115,11 @@ public class ContractManagementController : ControllerBase
         {
             return Ok(result.Value);
         }
-        else
-        {
-            return Problem(
-                title: "Internal Server Error",
-                detail: result.Error.Message,
-                statusCode: StatusCodes.Status500InternalServerError
-            );
-        }
+
+        return Problem(
+            title: "Internal Server Error",
+            detail: result.Error.Message,
+            statusCode: StatusCodes.Status500InternalServerError);
     }
     #endregion
 }
-
-
-
