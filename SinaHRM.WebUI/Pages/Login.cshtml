@@ -13,7 +13,6 @@
     <link href="~/assets/fonts/font-awesome/all.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link href="~/css/login.css" rel="stylesheet" />
-
 </head>
 <body>
     <div class="card">
@@ -22,30 +21,28 @@
 
         <div class="hero register">
             <h2 dir="rtl">خوش آمدید!</h2>
-            <p dir="rtl">در صورتیکه سیستم احراز هویت یکپارچه در دسترس نبود میتوانید از طریق این صفحه وارد بشوید. برای گرفتن یوزر و پسورد با واحد IT سازمان تماس بگیرید.</p>
+            <p dir="rtl">در صورتیکه سیستم احراز هویت یکپارچه در دسترس نبود میتوانید از طریق صفحه ورود محلی استفاده کنید. برای دریافت حساب محلی با واحد IT سازمان تماس بگیرید.</p>
             <label for="toggle">LOGIN In SSO</label>
         </div>
 
         <div class="form register">
             <h2>Local Login</h2>
-            <label>UserName</label>
-            <input type="text" placeholder="YaserFashami" />
-            <label>Password</label>
-            <input type="password" placeholder="••••••••" />
-            <button type="submit">Login</button>
+            <p>Local authentication is not configured yet.</p>
         </div>
 
         <div class="hero login">
-            <h6> خوش آمدید SinaHRM به سیستم</h6>
-            <p dir="rtl">برای ورود به سیستم ,ابتدا در  my.spmco.co لاگین انجام دهید </p>
+            <h6>خوش آمدید به سیستم SinaHRM</h6>
+            <p dir="rtl">برای ورود به سیستم از حساب سازمانی خود استفاده کنید.</p>
             <label for="toggle">Local Login</label>
         </div>
 
         <div class="form login">
             <h2>Login In SSO</h2>
-            <button type="submit">my.spmco.co</button>
+            <form method="get" asp-page="/Login" asp-page-handler="Organization">
+                <button type="submit">my.spmco.co</button>
+            </form>
             <div class="socials">
-                <p dir="rtl">در صورت در دسترس نبودن سیستم احراز هویت یکپارچه میتوانید از سیستم احراز هویت داخلی استفاده نمایید</p>
+                <p dir="rtl">ورود از طریق زیرساخت احراز هویت سازمان انجام می‌شود.</p>
             </div>
         </div>
     </div>
