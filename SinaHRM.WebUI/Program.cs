@@ -1,26 +1,89 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using SinaHRM.WebUI.Authentication;
 using SinaHRM.WebUI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-builder.Services.AddRazorPages();
+var keycloak = builder.Configuration
+    .GetSection(KeycloakOptions.SectionName)
+    .Get<KeycloakOptions>() ?? new KeycloakOptions();
 
+if (string.IsNullOrWhiteSpace(keycloak.Authority) ||
+    string.IsNullOrWhiteSpace(keycloak.ClientId) ||
+    string.IsNullOrWhiteSpace(keycloak.ClientSecret) ||
+    !Uri.TryCreate(keycloak.RedirectUri, UriKind.Absolute, out var redirectUri))
+{
+    throw new InvalidOperationException(
+        "Keycloak configuration is incomplete. Configure AuthServerUrl, Realm, ClientId, ClientSecret and an absolute RedirectUri.");
+}
+
+if (!builder.Environment.IsDevelopment() &&
+    !string.Equals(redirectUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Keycloak:RedirectUri must use HTTPS outside Development.");
+}
+
+builder.Services.Configure<KeycloakOptions>(
+    builder.Configuration.GetSection(KeycloakOptions.SectionName));
+
+builder.Services.AddRazorPages();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddApiServices(builder.Configuration);
+
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+    })
+    .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+    {
+        options.Cookie.Name = "__Host-SinaHRM.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.SlidingExpiration = true;
+    })
+    .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
+    {
+        options.Authority = keycloak.Authority;
+        options.ClientId = keycloak.ClientId;
+        options.ClientSecret = keycloak.ClientSecret;
+        options.ResponseType = OpenIdConnectResponseType.Code;
+        options.UsePkce = true;
+        options.SaveTokens = true;
+        options.GetClaimsFromUserInfoEndpoint = true;
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.CallbackPath = redirectUri.AbsolutePath;
+        options.Scope.Clear();
+        options.Scope.Add("openid");
+        options.Scope.Add("profile");
+        options.Scope.Add("email");
+        options.TokenValidationParameters.NameClaimType = "preferred_username";
+        options.Events.OnRedirectToIdentityProvider = context =>
+        {
+            context.ProtocolMessage.RedirectUri = keycloak.RedirectUri;
+            return Task.CompletedTask;
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
-
 app.UseRouting();
-
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
