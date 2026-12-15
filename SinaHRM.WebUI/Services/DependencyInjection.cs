@@ -1,7 +1,6 @@
-﻿
+using SinaHRM.WebUI.Authentication;
 using SinaHRM.WebUI.Services.ContractManagement;
 using SinaHRM.WebUI.Services.Interfaces;
-using SinaHRM.WebUI.Services.Utilities;
 
 namespace SinaHRM.WebUI.Services;
 
@@ -21,11 +20,13 @@ public static class DependencyInjection
                 "ApiSettings:BaseUrl must be a valid absolute HTTP or HTTPS URL.");
         }
 
+        services.AddTransient<KeycloakTokenHandler>();
+
         services.AddHttpClient<IContractManagementApiClient, ContractApiClient>(client =>
         {
             client.BaseAddress = baseUri;
-        });
-        //services.AddSingleton<IHtmlTemplateService, HtmlTemplateService>();
+        })
+        .AddHttpMessageHandler<KeycloakTokenHandler>();
 
         return services;
     }
