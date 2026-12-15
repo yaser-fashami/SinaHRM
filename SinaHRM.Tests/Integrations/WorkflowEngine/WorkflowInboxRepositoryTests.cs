@@ -1040,6 +1040,7 @@ public sealed class WorkflowInboxRepositoryTests
     {
         await using var dbContext = database.CreateDbContext();
         var template = await dbContext.EmploymentContractTemplates
+            .AsTracking()
             .SingleAsync(x => x.Id == 1);
 
         var templateVersion = new EmploymentContractTemplateVersion
