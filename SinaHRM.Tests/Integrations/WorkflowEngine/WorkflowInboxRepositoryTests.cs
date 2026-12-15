@@ -681,6 +681,359 @@ public sealed class WorkflowInboxRepositoryTests
         Assert.Equal(secondProcessedAt, secondInboxMessage.ProcessedAtUtc);
     }
 
+
+    [Fact]
+    public async Task ProcessRejectionAsync_ValidRejection_ShouldRejectContractAndCompleteMetadataAtomically()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingRejectionContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+        var rejectedAt = now.AddSeconds(-10);
+        var rejectedByUserId = Guid.NewGuid();
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(
+                CreateRejectionMessage(eventId, now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, now.AddMinutes(5), 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        var processedAt = now.AddMinutes(1);
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, workflowInstanceId, rejectedAt, rejectedByUserId,
+                eventId, leaseToken, processedAt, CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.Processed, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var rejection = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.Rejected, contract.Status);
+        Assert.Equal(rejectedAt, rejection.RejectedAtUtc);
+        Assert.Equal(rejectedByUserId, rejection.RejectedByUserId);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processed, inboxMessage.Status);
+        Assert.Equal(processedAt, inboxMessage.ProcessedAtUtc);
+        Assert.Null(inboxMessage.LeaseToken);
+        Assert.Null(inboxMessage.LeaseExpiresAtUtc);
+    }
+
+    [Fact]
+    public async Task ProcessRejectionAsync_WorkflowInstanceMismatch_ShouldDeadLetterInboxAndKeepContractAndRejectionUnchanged()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var actualWorkflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingRejectionContractAsync(database, actualWorkflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(CreateRejectionMessage(eventId, now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, now.AddMinutes(5), 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, Guid.NewGuid(), now, Guid.NewGuid(),
+                eventId, leaseToken, now.AddMinutes(1), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.InvalidContractState, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var rejection = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.PendingSignature, contract.Status);
+        Assert.Null(rejection.RejectedAtUtc);
+        Assert.Null(rejection.RejectedByUserId);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.DeadLetter, inboxMessage.Status);
+        Assert.Contains("No matching valid pending contract rejection", inboxMessage.LastError);
+        Assert.NotNull(inboxMessage.DeadLetterAtUtc);
+        Assert.Null(inboxMessage.LeaseToken);
+    }
+
+    [Fact]
+    public async Task ProcessRejectionAsync_DuplicateRejectionEvent_ShouldPreserveFirstRejection()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var firstEventId = Guid.NewGuid();
+        var secondEventId = Guid.NewGuid();
+        var contractId = await SeedPendingRejectionContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.AddRange(
+                CreateRejectionMessage(firstEventId, now.AddMinutes(-2)),
+                CreateRejectionMessage(secondEventId, now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid firstLeaseToken;
+        Guid secondLeaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = await repository.ClaimBatchAsync(
+                2, now, now.AddMinutes(5), 10, CancellationToken.None);
+            firstLeaseToken = Assert.Single(claimed, x => x.EventId == firstEventId).LeaseToken!.Value;
+            secondLeaseToken = Assert.Single(claimed, x => x.EventId == secondEventId).LeaseToken!.Value;
+        }
+
+        var firstRejectedAt = now.AddSeconds(-30);
+        var firstRejectedByUserId = Guid.NewGuid();
+        await using (var firstContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(firstContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, workflowInstanceId, firstRejectedAt, firstRejectedByUserId,
+                firstEventId, firstLeaseToken, now.AddMinutes(1), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.Processed, outcome);
+        }
+
+        await using (var secondContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(secondContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, workflowInstanceId, now.AddSeconds(-5), Guid.NewGuid(),
+                secondEventId, secondLeaseToken, now.AddMinutes(2), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.AlreadyRejected, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var rejection = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == contractId);
+        var secondInboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == secondEventId);
+
+        Assert.Equal(EmploymentContractStatus.Rejected, contract.Status);
+        Assert.Equal(firstRejectedAt, rejection.RejectedAtUtc);
+        Assert.Equal(firstRejectedByUserId, rejection.RejectedByUserId);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processed, secondInboxMessage.Status);
+    }
+
+    [Fact]
+    public async Task ProcessRejectionAsync_CompletionAlreadyWon_ShouldPreserveSignedContract()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var completionEventId = Guid.NewGuid();
+        var rejectionEventId = Guid.NewGuid();
+        var contractId = await SeedPendingRejectionContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.AddRange(
+                CreateMessage(completionEventId, """{"event":"completed"}""", now.AddMinutes(-2)),
+                CreateRejectionMessage(rejectionEventId, now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid completionLeaseToken;
+        Guid rejectionLeaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = await repository.ClaimBatchAsync(
+                2, now, now.AddMinutes(5), 10, CancellationToken.None);
+            completionLeaseToken = Assert.Single(claimed, x => x.EventId == completionEventId).LeaseToken!.Value;
+            rejectionLeaseToken = Assert.Single(claimed, x => x.EventId == rejectionEventId).LeaseToken!.Value;
+        }
+
+        var completedAt = now.AddSeconds(-20);
+        await using (var completionContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(completionContext);
+            var outcome = await repository.ProcessCompletionAsync(
+                contractId, workflowInstanceId, completedAt, completionEventId,
+                completionLeaseToken, now.AddMinutes(1), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxCompletionOutcome.Processed, outcome);
+        }
+
+        await using (var rejectionContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(rejectionContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, workflowInstanceId, now, Guid.NewGuid(),
+                rejectionEventId, rejectionLeaseToken, now.AddMinutes(2), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.AlreadyRejected, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var rejection = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == contractId);
+        var rejectionInboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == rejectionEventId);
+
+        Assert.Equal(EmploymentContractStatus.Signed, contract.Status);
+        Assert.Equal(completedAt, contract.SignatureCompletedAtUtc);
+        Assert.Null(rejection.RejectedAtUtc);
+        Assert.Null(rejection.RejectedByUserId);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processed, rejectionInboxMessage.Status);
+    }
+
+    [Fact]
+    public async Task ProcessRejectionAsync_LeaseExpiresBeforeInboxCommit_ShouldRollbackContractAndRejectionUpdates()
+    {
+        await using var database = await WorkflowInboxTestDatabase.CreateAsync();
+        var workflowInstanceId = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var contractId = await SeedPendingRejectionContractAsync(database, workflowInstanceId);
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var seedContext = database.CreateDbContext())
+        {
+            seedContext.WorkflowInboxMessages.Add(CreateRejectionMessage(eventId, now.AddMinutes(-1)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        Guid leaseToken;
+        await using (var claimContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(claimContext);
+            var claimed = Assert.Single(await repository.ClaimBatchAsync(
+                1, now, now.AddMinutes(5), 10, CancellationToken.None));
+            leaseToken = claimed.LeaseToken!.Value;
+        }
+
+        await using (var expireContext = database.CreateDbContext())
+        {
+            await expireContext.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE [Integration].[WorkflowInboxMessages]
+                SET [LeaseExpiresAtUtc] = DATEADD(SECOND, -1, SYSUTCDATETIME())
+                WHERE [EventId] = {eventId};
+                """);
+        }
+
+        await using (var processContext = database.CreateDbContext())
+        {
+            var repository = new WorkflowInboxRepository(processContext);
+            var outcome = await repository.ProcessRejectionAsync(
+                contractId, workflowInstanceId, now, Guid.NewGuid(),
+                eventId, leaseToken, now.AddMinutes(1), CancellationToken.None);
+
+            Assert.Equal(WorkflowInboxRejectionOutcome.LeaseLost, outcome);
+        }
+
+        await using var verificationContext = database.CreateDbContext();
+        var contract = await verificationContext.EmploymentContracts
+            .AsNoTracking()
+            .SingleAsync(x => x.Id == contractId);
+        var rejection = await verificationContext.EmploymentContractRejections
+            .AsNoTracking()
+            .SingleAsync(x => x.EmploymentContractId == contractId);
+        var inboxMessage = await verificationContext.WorkflowInboxMessages
+            .AsNoTracking()
+            .SingleAsync(x => x.EventId == eventId);
+
+        Assert.Equal(EmploymentContractStatus.PendingSignature, contract.Status);
+        Assert.Null(rejection.RejectedAtUtc);
+        Assert.Null(rejection.RejectedByUserId);
+        Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processing, inboxMessage.Status);
+        Assert.Equal(leaseToken, inboxMessage.LeaseToken);
+        Assert.NotNull(inboxMessage.LeaseExpiresAtUtc);
+        Assert.Null(inboxMessage.ProcessedAtUtc);
+    }
+
+    private static async Task<int> SeedPendingRejectionContractAsync(
+        WorkflowInboxTestDatabase database,
+        Guid workflowInstanceId)
+    {
+        var contractId = await SeedPendingSignatureContractAsync(database, workflowInstanceId);
+
+        await using var dbContext = database.CreateDbContext();
+        var reason = new ContractRejectionReason
+        {
+            Code = $"TEST-{Guid.NewGuid():N}",
+            Title = "Test rejection reason",
+            IsActive = true,
+            IsOther = false,
+            DisplayOrder = 1
+        };
+        dbContext.ContractRejectionReasons.Add(reason);
+        await dbContext.SaveChangesAsync();
+
+        var pendingRejection = EmploymentContractRejection.CreatePending(
+            contractId,
+            reason,
+            otherReasonText: null,
+            workflowInstanceId,
+            workflowTaskId: Guid.NewGuid(),
+            requestedByUserId: Guid.NewGuid(),
+            actionRequestId: Guid.NewGuid());
+        dbContext.EmploymentContractRejections.Add(pendingRejection);
+        await dbContext.SaveChangesAsync();
+
+        return contractId;
+    }
+
+    private static WorkflowInboxMessage CreateRejectionMessage(
+        Guid eventId,
+        DateTimeOffset? receivedAtUtc = null) =>
+        WorkflowInboxMessage.Create(
+            eventId,
+            "workflow.rejected.v1",
+            """{"event":"rejected"}""",
+            receivedAtUtc ?? DateTimeOffset.UtcNow);
+
     private static async Task<int> SeedPendingSignatureContractAsync(
         WorkflowInboxTestDatabase database,
         Guid workflowInstanceId)
