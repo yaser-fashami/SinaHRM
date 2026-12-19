@@ -109,8 +109,8 @@ public partial class AddAspNetIdentity : Migration
             schema: "Auth",
             columns: table => new
             {
-                LoginProvider = table.Column<string>(type: "nvarchar(512)", maxLength: 512, nullable: false),
-                ProviderKey = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false),
+                LoginProvider = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false),
+                ProviderKey = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                 ProviderDisplayName = table.Column<string>(type: "nvarchar(max)", nullable: true),
                 UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
             },
