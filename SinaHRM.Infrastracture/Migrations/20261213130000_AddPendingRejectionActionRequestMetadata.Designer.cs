@@ -11,8 +11,6 @@ using SinaHRM.Infrastracture;
 
 namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 {
-    [DbContext(typeof(SinaHRMDbContext))]
-    [Migration("20261213130000_AddPendingRejectionActionRequestMetadata")]
     partial class AddPendingRejectionActionRequestMetadata
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
