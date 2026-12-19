@@ -1,11 +1,14 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using EntityFramework.Exceptions.SqlServer;
 using SinaHRM.Infrastracture.Data.Sql.Configurations;
+using SinaHRM.Infrastracture.Identity;
 using SinaHRM.Domain.Entities;
 
 namespace SinaHRM.Infrastracture;
 
-public class SinaHRMDbContext : DbContext
+public class SinaHRMDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     public SinaHRMDbContext(DbContextOptions options) : base(options)
     {
@@ -43,6 +46,34 @@ public class SinaHRMDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ApplicationUser>().ToTable("AspNetUsers", "Auth");
+        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("AspNetRoles", "Auth");
+        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("AspNetUserRoles", "Auth");
+        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("AspNetUserClaims", "Auth");
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("AspNetUserLogins", "Auth");
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("AspNetRoleClaims", "Auth");
+        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("AspNetUserTokens", "Auth");
+
+        modelBuilder.Entity<IdentityUserLogin<Guid>>()
+            .Property(login => login.LoginProvider)
+            .HasMaxLength(512);
+
+        modelBuilder.Entity<IdentityUserLogin<Guid>>()
+            .Property(login => login.ProviderKey)
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne<Employee>()
+            .WithOne()
+            .HasForeignKey<ApplicationUser>(user => user.EmployeeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasIndex(user => user.EmployeeId)
+            .IsUnique()
+            .HasFilter("[EmployeeId] IS NOT NULL");
+
         modelBuilder.ApplyConfiguration(new EmployeeConfig());
         modelBuilder.ApplyConfiguration(new ProfessionConfig());
         modelBuilder.ApplyConfiguration(new MembershipConfig());
@@ -58,6 +89,5 @@ public class SinaHRMDbContext : DbContext
         modelBuilder.ApplyConfiguration(new WorkflowInboxMessageConfig());
         modelBuilder.ApplyConfiguration(new ContractRejectionReasonConfig());
         modelBuilder.ApplyConfiguration(new EmploymentContractRejectionConfig());
-
     }
 }
