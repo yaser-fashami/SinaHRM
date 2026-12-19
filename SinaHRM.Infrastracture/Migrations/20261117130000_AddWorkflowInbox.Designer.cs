@@ -11,8 +11,6 @@ using SinaHRM.Infrastracture;
 
 namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 {
-    [DbContext(typeof(SinaHRMDbContext))]
-    [Migration("20261117130000_AddWorkflowInbox")]
     partial class AddWorkflowInbox
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
