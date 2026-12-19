@@ -47,40 +47,7 @@ public class SinaHRMDbContext : IdentityDbContext<ApplicationUser, IdentityRole<
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<ApplicationUser>().ToTable("AspNetUsers", "Auth");
-        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("AspNetRoles", "Auth");
-        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("AspNetUserRoles", "Auth");
-        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("AspNetUserClaims", "Auth");
-        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("AspNetUserLogins", "Auth");
-        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("AspNetRoleClaims", "Auth");
-        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("AspNetUserTokens", "Auth");
-
-        modelBuilder.Entity<IdentityUserLogin<Guid>>()
-            .Property(login => login.LoginProvider)
-            .HasMaxLength(256);
-
-        modelBuilder.Entity<IdentityUserLogin<Guid>>()
-            .Property(login => login.ProviderKey)
-            .HasMaxLength(128);
-
-        modelBuilder.Entity<IdentityUserToken<Guid>>()
-            .Property(token => token.LoginProvider)
-            .HasMaxLength(128);
-
-        modelBuilder.Entity<IdentityUserToken<Guid>>()
-            .Property(token => token.Name)
-            .HasMaxLength(128);
-
-        modelBuilder.Entity<ApplicationUser>()
-            .HasOne<Employee>()
-            .WithOne()
-            .HasForeignKey<ApplicationUser>(user => user.EmployeeId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<ApplicationUser>()
-            .HasIndex(user => user.EmployeeId)
-            .IsUnique()
-            .HasFilter("[EmployeeId] IS NOT NULL");
+        ConfigureIdentityModel(modelBuilder);
 
         modelBuilder.ApplyConfiguration(new EmployeeConfig());
         modelBuilder.ApplyConfiguration(new ProfessionConfig());
@@ -97,5 +64,46 @@ public class SinaHRMDbContext : IdentityDbContext<ApplicationUser, IdentityRole<
         modelBuilder.ApplyConfiguration(new WorkflowInboxMessageConfig());
         modelBuilder.ApplyConfiguration(new ContractRejectionReasonConfig());
         modelBuilder.ApplyConfiguration(new EmploymentContractRejectionConfig());
+    }
+
+    private static void ConfigureIdentityModel(ModelBuilder modelBuilder)
+    {
+        // Keep ASP.NET Core Identity tables in the dedicated Auth schema.
+        modelBuilder.Entity<ApplicationUser>().ToTable("AspNetUsers", "Auth");
+        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("AspNetRoles", "Auth");
+        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("AspNetUserRoles", "Auth");
+        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("AspNetUserClaims", "Auth");
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("AspNetUserLogins", "Auth");
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("AspNetRoleClaims", "Auth");
+        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("AspNetUserTokens", "Auth");
+
+        // Keep composite key sizes within SQL Server index key limits.
+        modelBuilder.Entity<IdentityUserLogin<Guid>>()
+            .Property(login => login.LoginProvider)
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<IdentityUserLogin<Guid>>()
+            .Property(login => login.ProviderKey)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<IdentityUserToken<Guid>>()
+            .Property(token => token.LoginProvider)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<IdentityUserToken<Guid>>()
+            .Property(token => token.Name)
+            .HasMaxLength(128);
+
+        // A user account may optionally be linked to one employee.
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne<Employee>()
+            .WithOne()
+            .HasForeignKey<ApplicationUser>(user => user.EmployeeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasIndex(user => user.EmployeeId)
+            .IsUnique()
+            .HasFilter("[EmployeeId] IS NOT NULL");
     }
 }
