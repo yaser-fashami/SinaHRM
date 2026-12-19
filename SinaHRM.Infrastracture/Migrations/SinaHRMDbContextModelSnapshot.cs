@@ -348,9 +348,8 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<string>("WorkflowInstanceId")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                    b.Property<Guid?>("WorkflowInstanceId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("createdById")
                         .HasMaxLength(450)
@@ -1196,8 +1195,8 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.Property<string>("LoginProvider").HasMaxLength(512).HasColumnType("nvarchar(512)");
-                    b.Property<string>("ProviderKey").HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("LoginProvider").HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("ProviderKey").HasMaxLength(128).HasColumnType("nvarchar(128)");
                     b.Property<string>("ProviderDisplayName").HasColumnType("nvarchar(max)");
                     b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
                     b.HasKey("LoginProvider", "ProviderKey");
