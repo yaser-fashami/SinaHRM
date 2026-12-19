@@ -524,6 +524,16 @@ public sealed class WorkflowInboxRepositoryTests
                 1, now, leaseExpiresAt, 10, CancellationToken.None));
             leaseToken = claimed.LeaseToken!.Value;
         }
+        var expiredLeaseAt = now.AddSeconds(-1);
+
+        await using (var expireContext = database.CreateDbContext())
+        {
+            await expireContext.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE [Integration].[WorkflowInboxMessages]
+                SET [LeaseExpiresAtUtc] = {expiredLeaseAt}
+                WHERE [EventId] = {eventId};
+                """);
+        }
 
         var processedAt = now.AddMinutes(2);
         await using (var processContext = database.CreateDbContext())
@@ -548,7 +558,7 @@ public sealed class WorkflowInboxRepositoryTests
         Assert.Null(contract.SignatureCompletedAtUtc);
         Assert.Equal(SinaHRM.Domain.Enums.WorkflowInboxStatus.Processing, inboxMessage.Status);
         Assert.Equal(leaseToken, inboxMessage.LeaseToken);
-        Assert.Equal(leaseExpiresAt, inboxMessage.LeaseExpiresAtUtc);
+        Assert.Equal(expiredLeaseAt, inboxMessage.LeaseExpiresAtUtc);
         Assert.Null(inboxMessage.ProcessedAtUtc);
     }
 
