@@ -464,9 +464,9 @@ public sealed class ContractWorkflowServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Empty(gateway.AuthorizationChecks);
+        Assert.Empty(rejectionRepository.Calls);
         var call = Assert.Single(gateway.ExecutedActions);
         Assert.Equal(actionRequestId, call.Request.ActionRequestId);
-        Assert.Equal(actionRequestId, Assert.Single(rejectionRepository.Calls).ActionRequestId);
     }
 
     [Fact]
@@ -613,10 +613,11 @@ public sealed class ContractWorkflowServiceTests
             ExecuteActionException = new HttpRequestException("WorkflowEngine rejected the action.")
         };
         var service = new ContractWorkflowService(repository, gateway);
-
+        var actionRequestId = Guid.NewGuid();
+        
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             service.ExecuteActionForContractAsync(
-                42, Guid.NewGuid(), "Approve", Guid.NewGuid(), null, null, CancellationToken.None));
+                42, Guid.NewGuid(), "Approve", Guid.NewGuid(), null, null, CancellationToken.None, actionRequestId));
     }
 
     [Fact]
