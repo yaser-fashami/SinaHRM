@@ -11,8 +11,6 @@ using SinaHRM.Infrastracture;
 
 namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 {
-     [Migration("20261122120000_ExpandWorkflowInboxLifecycle")]
-    [DbContext(typeof(SinaHRMDbContext))]
     partial class ExpandWorkflowInboxLifecycle
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
