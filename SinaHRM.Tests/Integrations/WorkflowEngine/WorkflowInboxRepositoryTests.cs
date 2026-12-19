@@ -534,7 +534,6 @@ public sealed class WorkflowInboxRepositoryTests
                 WHERE [EventId] = {eventId};
                 """);
         }
-
         var processedAt = now.AddMinutes(2);
         await using (var processContext = database.CreateDbContext())
         {
