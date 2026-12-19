@@ -57,11 +57,19 @@ public class SinaHRMDbContext : IdentityDbContext<ApplicationUser, IdentityRole<
 
         modelBuilder.Entity<IdentityUserLogin<Guid>>()
             .Property(login => login.LoginProvider)
-            .HasMaxLength(512);
+            .HasMaxLength(256);
 
         modelBuilder.Entity<IdentityUserLogin<Guid>>()
             .Property(login => login.ProviderKey)
-            .HasMaxLength(256);
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<IdentityUserToken<Guid>>()
+            .Property(token => token.LoginProvider)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<IdentityUserToken<Guid>>()
+            .Property(token => token.Name)
+            .HasMaxLength(128);
 
         modelBuilder.Entity<ApplicationUser>()
             .HasOne<Employee>()
