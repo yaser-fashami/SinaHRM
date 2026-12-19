@@ -11,8 +11,6 @@ using SinaHRM.Infrastracture;
 
 namespace SinaHRM.Infrastracture.Data.Sql.Migrations
 {
-    [DbContext(typeof(SinaHRMDbContext))]
-    [Migration("20261207120000_AddContractRejectionsAndInboxEventType")]
     partial class AddContractRejectionsAndInboxEventType
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
