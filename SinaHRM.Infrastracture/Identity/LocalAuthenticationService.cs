@@ -47,6 +47,16 @@ public sealed class LocalAuthenticationService : ILocalAuthenticationService
             return InvalidCredentials();
         }
 
+        // Enable lockout for accounts provisioned before the lockout policy was introduced.
+        if (!await _userManager.GetLockoutEnabledAsync(user))
+        {
+            var lockoutEnabledResult = await _userManager.SetLockoutEnabledAsync(user, true);
+            if (!lockoutEnabledResult.Succeeded)
+            {
+                return InvalidCredentials();
+            }
+        }
+
         var signInResult = await _signInManager.CheckPasswordSignInAsync(
             user,
             request.Password,
