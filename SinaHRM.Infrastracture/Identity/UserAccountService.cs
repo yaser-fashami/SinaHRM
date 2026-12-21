@@ -94,6 +94,35 @@ public sealed class UserAccountService : IUserAccountService
             : Result<UserAccountDto>.Success(ToDto(user));
     }
 
+    public async Task<Result<UserAccountDto>> SetInitialPasswordAsync(
+        Guid userId,
+        string password,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrEmpty(password))
+        {
+            return Failure("account.password.required", "رمز عبور الزامی است.");
+        }
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return Failure("account.not_found", "حساب کاربری موردنظر پیدا نشد.");
+        }
+
+        if (await _userManager.HasPasswordAsync(user))
+        {
+            return Failure("account.password.already_set", "برای این حساب قبلاً رمز عبور تعیین شده است.");
+        }
+
+        var identityResult = await _userManager.AddPasswordAsync(user, password);
+        return identityResult.Succeeded
+            ? Result<UserAccountDto>.Success(ToDto(user))
+            : IdentityFailure(identityResult, "account.password.invalid");
+    }
+
     public async Task<Result<UserAccountDto>> SetEmployeeAsync(
         Guid userId,
         int? employeeId,
