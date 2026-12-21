@@ -70,7 +70,8 @@ public sealed class UserAccountService : IUserAccountService
             Email = email,
             PhoneNumber = phoneNumber,
             EmployeeId = request.EmployeeId,
-            IsEnabled = true
+            IsEnabled = true,
+            LockoutEnabled = true
         };
 
         var identityResult = await _userManager.CreateAsync(user);
