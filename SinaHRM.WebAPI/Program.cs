@@ -134,6 +134,38 @@ builder.Services
             ValidAudience = keycloakAudience,
             NameClaimType = "preferred_username"
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var issuer = (context.SecurityToken as JwtSecurityToken)?.Issuer;
+                var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+                if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(subject))
+                {
+                    context.Fail("The Keycloak token does not contain a valid issuer and subject.");
+                    return;
+                }
+
+                var userManager = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<ApplicationUser>>();
+                var user = await userManager.FindByLoginAsync(issuer, subject);
+
+                if (user is null || !user.IsEnabled)
+                {
+                    context.Fail("The external identity is not linked to an enabled SinaHRM account.");
+                    return;
+                }
+
+                if (context.Principal?.Identity is not System.Security.Claims.ClaimsIdentity identity)
+                {
+                    context.Fail("The authenticated principal cannot be mapped to a SinaHRM account.");
+                    return;
+                }
+
+                identity.AddClaim(new System.Security.Claims.Claim("sina_user_id", user.Id.ToString()));
+            }
+        };
     })
     .AddJwtBearer(LocalJwtScheme, options =>
     {
