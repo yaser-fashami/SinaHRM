@@ -138,7 +138,7 @@ builder.Services
         {
             OnTokenValidated = async context =>
             {
-                var issuer = (context.SecurityToken as JwtSecurityToken)?.Issuer;
+                var issuer = context.SecurityToken?.Issuer;
                 var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
                 if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(subject))
