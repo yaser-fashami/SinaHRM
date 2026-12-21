@@ -27,6 +27,16 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Links a Keycloak (issuer, subject) identity to an existing local account.
+    /// This operation must only be invoked by an authorized provisioning process.
+    /// </summary>
+    Task<Result<UserAccountDto>> LinkKeycloakIdentityAsync(
+        Guid userId,
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Links the account to an employee, or removes the link when employeeId is null.
     /// Each employee can be linked to at most one account.
     /// </summary>
