@@ -306,6 +306,21 @@ public sealed class UserAccountService : IUserAccountService
                 return Failure("account.disabled", "حساب کاربری غیرفعال است.");
             }
 
+            if (user is not null)
+            {
+                var existingLogins = await _userManager.GetLoginsAsync(user);
+                var conflictingLogin = existingLogins.Any(login =>
+                    !string.Equals(login.LoginProvider, issuer, StringComparison.Ordinal) ||
+                    !string.Equals(login.ProviderKey, subject, StringComparison.Ordinal));
+
+                if (conflictingLogin)
+                {
+                    return Failure(
+                        "account.employee.external_identity_conflict",
+                        "این حساب کاربری قبلاً به هویت سازمانی دیگری متصل شده است.");
+                }
+            }
+
             if (user is null)
             {
                 var userName = await GenerateEmployeeUserNameAsync(
