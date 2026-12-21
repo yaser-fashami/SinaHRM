@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Text;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -16,6 +18,10 @@ using SinaHRM.Infrastracture.Identity;
 using SinaHRM.Infrastracture.Data.Sql.Repositories;
 using SinaHRM.WebAPI.BackgroundServices;
 
+const string KeycloakScheme = "Keycloak";
+const string LocalJwtScheme = "LocalJwt";
+const string BearerPolicyScheme = JwtBearerDefaults.AuthenticationScheme;
+
 var builder = WebApplication.CreateBuilder(args);
 string conStr = string.Empty;
 if (builder.Environment.IsDevelopment())
@@ -29,11 +35,41 @@ else
 
 builder.Services.AddDbContext<SinaHRMDbContext>(c => c.UseSqlServer(conStr, c => c.UseCompatibilityLevel(110)));
 
-// Register ASP.NET Core Identity stores and managers for local account management.
 builder.Services
-    .AddIdentityCore<ApplicationUser>()
+    .AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
     .AddRoles<IdentityRole<Guid>>()
-    .AddEntityFrameworkStores<SinaHRMDbContext>();
+    .AddEntityFrameworkStores<SinaHRMDbContext>()
+    .AddSignInManager();
+
+builder.Services
+    .AddOptions<LocalJwtOptions>()
+    .Bind(builder.Configuration.GetSection(LocalJwtOptions.SectionName))
+    .Validate(options =>
+    {
+        try
+        {
+            options.Validate();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }, "Local JWT configuration is invalid.")
+    .ValidateOnStart();
+
+var localJwtOptions = builder.Configuration
+    .GetSection(LocalJwtOptions.SectionName)
+    .Get<LocalJwtOptions>() ?? new LocalJwtOptions();
+localJwtOptions.Validate();
+
+var localSigningKey = new SymmetricSecurityKey(
+    Encoding.UTF8.GetBytes(localJwtOptions.SigningKey));
 
 var keycloakServerUrl = builder.Configuration["Keycloak:AuthServerUrl"]?.TrimEnd('/');
 var keycloakRealm = builder.Configuration["Keycloak:Realm"]?.Trim('/');
@@ -52,8 +88,40 @@ var keycloakAuthority = $"{keycloakServerUri.ToString().TrimEnd('/')}/realms/{ke
 
 builder.Services.AddControllers();
 builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = BearerPolicyScheme;
+        options.DefaultChallengeScheme = BearerPolicyScheme;
+    })
+    .AddPolicyScheme(BearerPolicyScheme, "Keycloak or SinaHRM JWT", options =>
+    {
+        options.ForwardDefaultSelector = context =>
+        {
+            var authorization = context.Request.Headers.Authorization.ToString();
+            if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var token = authorization["Bearer ".Length..].Trim();
+                if (new JwtSecurityTokenHandler().CanReadToken(token))
+                {
+                    try
+                    {
+                        var issuer = new JwtSecurityTokenHandler().ReadJwtToken(token).Issuer;
+                        if (string.Equals(issuer, localJwtOptions.Issuer, StringComparison.Ordinal))
+                        {
+                            return LocalJwtScheme;
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        // An unreadable token is sent to Keycloak validation and rejected there.
+                    }
+                }
+            }
+
+            return KeycloakScheme;
+        };
+    })
+    .AddJwtBearer(KeycloakScheme, options =>
     {
         options.Authority = keycloakAuthority;
         options.Audience = keycloakAudience;
@@ -66,7 +134,27 @@ builder.Services
             ValidAudience = keycloakAudience,
             NameClaimType = "preferred_username"
         };
+    })
+    .AddJwtBearer(LocalJwtScheme, options =>
+    {
+        options.RequireHttpsMetadata = false;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = localJwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = localJwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = localSigningKey,
+            RequireExpirationTime = true,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = "preferred_username",
+            RoleClaimType = "role"
+        };
     });
+
 builder.Services.AddAuthorization();
 
 builder.Services.AddApiVersioning(options =>
@@ -112,6 +200,8 @@ builder.Services.AddScoped<IContractManagementRepository, ContractManegementRepo
 builder.Services.AddScoped<IContractManagementService, ContractManagementService>();
 builder.Services.AddScoped<IEmploymentContractRepository, EmploymentContractRepository>();
 builder.Services.AddScoped<IUserAccountService, UserAccountService>();
+builder.Services.AddScoped<ILocalAuthenticationService, LocalAuthenticationService>();
+builder.Services.AddSingleton<LocalJwtTokenService>();
 builder.Services.AddScoped<IContractWorkflowService, ContractWorkflowService>();
 builder.Services.AddHttpClient<IWorkflowEngineGateway, WorkflowEngineHttpClient>();
 builder.Services.AddScoped<IWorkflowInboxRepository, WorkflowInboxRepository>();
