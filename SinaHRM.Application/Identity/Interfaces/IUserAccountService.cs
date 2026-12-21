@@ -18,6 +18,15 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Sets the first password for an account that does not have one yet.
+    /// This operation must only be invoked by an authorized provisioning process.
+    /// </summary>
+    Task<Result<UserAccountDto>> SetInitialPasswordAsync(
+        Guid userId,
+        string password,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Links the account to an employee, or removes the link when employeeId is null.
     /// Each employee can be linked to at most one account.
     /// </summary>
