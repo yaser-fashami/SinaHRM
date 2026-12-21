@@ -256,6 +256,7 @@ builder.Services.AddSingleton<IHtmlTemplateService, HtmlTemplateService>();
 builder.Services.AddScoped<IContractManagementRepository, ContractManegementRepository>();
 builder.Services.AddScoped<IContractManagementService, ContractManagementService>();
 builder.Services.AddScoped<IEmploymentContractRepository, EmploymentContractRepository>();
+builder.Services.AddSingleton<IPersianUserNameGenerator, PersianUserNameGenerator>();
 builder.Services.AddScoped<IUserAccountService, UserAccountService>();
 builder.Services.AddScoped<ILocalAuthenticationService, LocalAuthenticationService>();
 builder.Services.AddSingleton<LocalJwtTokenService>();
