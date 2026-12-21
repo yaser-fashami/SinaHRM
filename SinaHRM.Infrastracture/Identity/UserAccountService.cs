@@ -16,15 +16,18 @@ public sealed class UserAccountService : IUserAccountService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly SinaHRMDbContext _dbContext;
+    private readonly IPersianUserNameGenerator _userNameGenerator;
 
     public UserAccountService(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
-        SinaHRMDbContext dbContext)
+        SinaHRMDbContext dbContext,
+        IPersianUserNameGenerator userNameGenerator)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _dbContext = dbContext;
+        _userNameGenerator = userNameGenerator;
     }
 
     public async Task<Result<UserAccountDto>> CreateAsync(
@@ -435,19 +438,15 @@ public sealed class UserAccountService : IUserAccountService
         int employeeId,
         CancellationToken cancellationToken)
     {
-        static string ToIdentityPart(string? value) =>
-            new string((value ?? string.Empty)
-                .Where(char.IsAsciiLetterOrDigit)
-                .ToArray())
-                .ToLowerInvariant();
+        cancellationToken.ThrowIfCancellationRequested();
 
-        var firstPart = ToIdentityPart(firstName);
-        var lastPart = ToIdentityPart(lastName);
-        var personnelPart = ToIdentityPart(personnelCode);
+        var personnelPart = new string((personnelCode ?? string.Empty)
+            .Where(char.IsAsciiLetterOrDigit)
+            .ToArray())
+            .ToLowerInvariant();
 
-        var baseName = firstPart.Length > 0 && lastPart.Length > 0
-            ? $"{lastPart}.{firstPart[0]}"
-            : $"employee.{(personnelPart.Length > 0 ? personnelPart : employeeId.ToString())}";
+        var baseName = _userNameGenerator.Generate(firstName, lastName)
+            ?? $"employee.{(personnelPart.Length > 0 ? personnelPart : employeeId.ToString())}";
 
         if (await _userManager.FindByNameAsync(baseName) is null)
         {
