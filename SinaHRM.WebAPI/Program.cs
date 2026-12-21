@@ -17,6 +17,7 @@ using SinaHRM.Infrastracture;
 using SinaHRM.Infrastracture.Identity;
 using SinaHRM.Infrastracture.Data.Sql.Repositories;
 using SinaHRM.WebAPI.BackgroundServices;
+using SinaHRM.WebAPI.Services;
 
 const string KeycloakScheme = "Keycloak";
 const string LocalJwtScheme = "LocalJwt";
@@ -226,6 +227,8 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 ///IoC
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, HttpCurrentUserService>();
 builder.Services.AddSingleton<IPersianDatePeriodService, PersianDatePeriodService>();
 builder.Services.AddSingleton<IHtmlTemplateService, HtmlTemplateService>();
 builder.Services.AddScoped<IContractManagementRepository, ContractManegementRepository>();
