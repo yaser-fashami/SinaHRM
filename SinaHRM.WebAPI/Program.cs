@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using SinaHRM.Application.Abstractions;
 using SinaHRM.Application.Abstractions.Persistence;
 using SinaHRM.Application.ContractManagement.Interfaces;
 using SinaHRM.Application.ContractManagement.Services;
