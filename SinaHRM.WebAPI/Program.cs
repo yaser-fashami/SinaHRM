@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -10,6 +11,7 @@ using SinaHRM.Application.Integrations.WorkflowEngine.Services;
 using SinaHRM.Application.Integrations.WorkflowEngine.Interfaces;
 using SinaHRM.Infrastracture.Data.Sql.Integrations.WorkflowEngine;
 using SinaHRM.Infrastracture;
+using SinaHRM.Infrastracture.Identity;
 using SinaHRM.Infrastracture.Data.Sql.Repositories;
 using SinaHRM.WebAPI.BackgroundServices;
 
@@ -25,6 +27,12 @@ else
 }
 
 builder.Services.AddDbContext<SinaHRMDbContext>(c => c.UseSqlServer(conStr, c => c.UseCompatibilityLevel(110)));
+
+// Register ASP.NET Core Identity stores and managers for local account management.
+builder.Services
+    .AddIdentityCore<ApplicationUser>()
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<SinaHRMDbContext>();
 
 var keycloakServerUrl = builder.Configuration["Keycloak:AuthServerUrl"]?.TrimEnd('/');
 var keycloakRealm = builder.Configuration["Keycloak:Realm"]?.Trim('/');
