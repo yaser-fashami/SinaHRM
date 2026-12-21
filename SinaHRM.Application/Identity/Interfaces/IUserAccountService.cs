@@ -1,0 +1,33 @@
+using SinaHRM.Application.Identity.Contracts;
+using SinaHRM.Domain.Common;
+
+namespace SinaHRM.Application.Identity.Interfaces;
+
+/// <summary>
+/// Provisions and manages SinaHRM user accounts independently from
+/// the employee/personnel record.
+/// </summary>
+public interface IUserAccountService
+{
+    Task<Result<UserAccountDto>> CreateAsync(
+        CreateUserAccountRequest request,
+        CancellationToken cancellationToken);
+
+    Task<Result<UserAccountDto>> GetByIdAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Links the account to an employee, or removes the link when employeeId is null.
+    /// Each employee can be linked to at most one account.
+    /// </summary>
+    Task<Result<UserAccountDto>> SetEmployeeAsync(
+        Guid userId,
+        int? employeeId,
+        CancellationToken cancellationToken);
+
+    Task<Result<UserAccountDto>> SetEnabledAsync(
+        Guid userId,
+        bool isEnabled,
+        CancellationToken cancellationToken);
+}
