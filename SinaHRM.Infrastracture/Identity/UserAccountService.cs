@@ -124,6 +124,47 @@ public sealed class UserAccountService : IUserAccountService
             : IdentityFailure(identityResult, "account.password.invalid");
     }
 
+    public async Task<Result<UserAccountDto>> LinkKeycloakIdentityAsync(
+        Guid userId,
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!Uri.TryCreate(issuer, UriKind.Absolute, out _))
+        {
+            return Failure("account.external_identity.issuer_invalid", "نشانی صادرکننده هویت معتبر نیست.");
+        }
+
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            return Failure("account.external_identity.subject_required", "شناسه هویت خارجی الزامی است.");
+        }
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return Failure("account.not_found", "حساب کاربری موردنظر پیدا نشد.");
+        }
+
+        var existingLink = await _userManager.FindByLoginAsync(issuer, subject);
+        if (existingLink is not null)
+        {
+            return existingLink.Id == userId
+                ? Result<UserAccountDto>.Success(ToDto(user))
+                : Failure("account.external_identity.already_linked", "این هویت خارجی به حساب دیگری متصل است.");
+        }
+
+        var identityResult = await _userManager.AddLoginAsync(
+            user,
+            new UserLoginInfo(issuer, subject, "Keycloak"));
+
+        return identityResult.Succeeded
+            ? Result<UserAccountDto>.Success(ToDto(user))
+            : IdentityFailure(identityResult, "account.external_identity.link_failed");
+    }
+
     public async Task<Result<UserAccountDto>> SetEmployeeAsync(
         Guid userId,
         int? employeeId,
