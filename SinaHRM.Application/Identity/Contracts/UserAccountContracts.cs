@@ -21,3 +21,12 @@ public sealed record UserAccountDto(
     string? PhoneNumber,
     int? EmployeeId,
     bool IsEnabled);
+
+
+/// <summary>
+/// Result of resolving an employee's first or subsequent Keycloak sign-in.
+/// </summary>
+public sealed record KeycloakEmployeeAccountRequest(
+    string PersonnelCode,
+    string Issuer,
+    string Subject);

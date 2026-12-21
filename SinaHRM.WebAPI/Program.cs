@@ -4,6 +4,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using SinaHRM.Application.Abstractions;
@@ -48,6 +49,9 @@ builder.Services
     .AddEntityFrameworkStores<SinaHRMDbContext>()
     .AddSignInManager();
 
+builder.Services.Replace(
+    ServiceDescriptor.Scoped<IPasswordValidator<ApplicationUser>, NationalCodeInitialPasswordValidator>());
+
 builder.Services
     .AddOptions<LocalJwtOptions>()
     .Bind(builder.Configuration.GetSection(LocalJwtOptions.SectionName))
@@ -76,14 +80,16 @@ var localSigningKey = new SymmetricSecurityKey(
 var keycloakServerUrl = builder.Configuration["Keycloak:AuthServerUrl"]?.TrimEnd('/');
 var keycloakRealm = builder.Configuration["Keycloak:Realm"]?.Trim('/');
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+var personnelNumberClaimType = builder.Configuration["Keycloak:PersonnelNumberClaim"];
 
 if (!Uri.TryCreate(keycloakServerUrl, UriKind.Absolute, out var keycloakServerUri) ||
     (keycloakServerUri.Scheme != Uri.UriSchemeHttps && !builder.Environment.IsDevelopment()) ||
     string.IsNullOrWhiteSpace(keycloakRealm) ||
-    string.IsNullOrWhiteSpace(keycloakAudience))
+    string.IsNullOrWhiteSpace(keycloakAudience) ||
+    string.IsNullOrWhiteSpace(personnelNumberClaimType))
 {
     throw new InvalidOperationException(
-        "Keycloak configuration is incomplete. Configure a valid AuthServerUrl, Realm and Audience. HTTPS is required outside Development.");
+        "Keycloak configuration is incomplete. Configure AuthServerUrl, Realm, Audience and PersonnelNumberClaim. HTTPS is required outside Development.");
 }
 
 var keycloakAuthority = $"{keycloakServerUri.ToString().TrimEnd('/')}/realms/{keycloakRealm}";
@@ -149,13 +155,26 @@ builder.Services
                     return;
                 }
 
-                var userManager = context.HttpContext.RequestServices
-                    .GetRequiredService<UserManager<ApplicationUser>>();
-                var user = await userManager.FindByLoginAsync(issuer, subject);
+                var personnelCode = context.Principal?
+                    .FindFirst(personnelNumberClaimType)?.Value;
 
-                if (user is null || !user.IsEnabled)
+                if (string.IsNullOrWhiteSpace(personnelCode))
                 {
-                    context.Fail("The external identity is not linked to an enabled SinaHRM account.");
+                    context.Fail("The Keycloak token does not contain the configured personnel-number claim.");
+                    return;
+                }
+
+                var userAccountService = context.HttpContext.RequestServices
+                    .GetRequiredService<IUserAccountService>();
+                var provisionResult = await userAccountService.ProvisionFromKeycloakAsync(
+                    personnelCode,
+                    issuer,
+                    subject,
+                    context.HttpContext.RequestAborted);
+
+                if (provisionResult.IsFailure)
+                {
+                    context.Fail("The Keycloak identity could not be provisioned for SinaHRM access.");
                     return;
                 }
 
@@ -165,7 +184,9 @@ builder.Services
                     return;
                 }
 
-                identity.AddClaim(new System.Security.Claims.Claim("sina_user_id", user.Id.ToString()));
+                identity.AddClaim(new System.Security.Claims.Claim(
+                    "sina_user_id",
+                    provisionResult.Value.Id.ToString()));
             }
         };
     })

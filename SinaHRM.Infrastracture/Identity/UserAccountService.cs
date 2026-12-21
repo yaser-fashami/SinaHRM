@@ -14,13 +14,16 @@ namespace SinaHRM.Infrastracture.Identity;
 public sealed class UserAccountService : IUserAccountService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly SinaHRMDbContext _dbContext;
 
     public UserAccountService(
         UserManager<ApplicationUser> userManager,
+        RoleManager<IdentityRole<Guid>> roleManager,
         SinaHRMDbContext dbContext)
     {
         _userManager = userManager;
+        _roleManager = roleManager;
         _dbContext = dbContext;
     }
 
@@ -237,6 +240,221 @@ public sealed class UserAccountService : IUserAccountService
             : IdentityFailure(identityResult, "account.update_failed");
     }
 
+    public async Task<Result<UserAccountDto>> ProvisionFromKeycloakAsync(
+        string personnelCode,
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken)
+    {
+        personnelCode = personnelCode?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(personnelCode))
+        {
+            return Failure("account.personnel_code.required", "کد پرسنلی در هویت سازمانی موجود نیست.");
+        }
+
+        if (!Uri.TryCreate(issuer, UriKind.Absolute, out _) ||
+            string.IsNullOrWhiteSpace(subject))
+        {
+            return Failure("account.external_identity.invalid", "هویت خارجی معتبر نیست.");
+        }
+
+        var employee = await _dbContext.Emploies
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.PersonnelCode == personnelCode,
+                cancellationToken);
+
+        if (employee is null)
+        {
+            return Failure("account.employee.not_found", "کارمند متناظر با کد پرسنلی پیدا نشد.");
+        }
+
+        var nationalCode = employee.NationalCode?.Trim();
+        if (string.IsNullOrWhiteSpace(nationalCode))
+        {
+            return Failure("account.employee.national_code_missing", "کد ملی کارمند برای ایجاد رمز اولیه ثبت نشده است.");
+        }
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            var linkedUser = await _userManager.FindByLoginAsync(issuer, subject);
+            var employeeUser = await _userManager.Users
+                .SingleOrDefaultAsync(user => user.EmployeeId == employee.Id, cancellationToken);
+
+            if (linkedUser is not null && linkedUser.EmployeeId != employee.Id)
+            {
+                return Failure(
+                    "account.external_identity.conflict",
+                    "هویت سازمانی قبلاً به حساب دیگری متصل شده است.");
+            }
+
+            if (employeeUser is not null &&
+                linkedUser is not null &&
+                employeeUser.Id != linkedUser.Id)
+            {
+                return Failure(
+                    "account.employee.identity_conflict",
+                    "حساب کارمند با اتصال هویت سازمانی سازگار نیست.");
+            }
+
+            var user = employeeUser ?? linkedUser;
+            if (user is not null && !user.IsEnabled)
+            {
+                return Failure("account.disabled", "حساب کاربری غیرفعال است.");
+            }
+
+            if (user is null)
+            {
+                var userName = await GenerateEmployeeUserNameAsync(
+                    employee.FirstName,
+                    employee.LastName,
+                    personnelCode,
+                    employee.Id,
+                    cancellationToken);
+
+                if (userName is null)
+                {
+                    return Failure(
+                        "account.username.cannot_generate",
+                        "برای کارمند نام کاربری یکتا قابل تولید نیست.");
+                }
+
+                user = new ApplicationUser
+                {
+                    Id = Guid.NewGuid(),
+                    UserName = userName,
+                    Email = string.IsNullOrWhiteSpace(employee.Email) ? null : employee.Email.Trim(),
+                    PhoneNumber = string.IsNullOrWhiteSpace(employee.MobileNumber) ? null : employee.MobileNumber.Trim(),
+                    EmployeeId = employee.Id,
+                    IsEnabled = true,
+                    LockoutEnabled = true
+                };
+
+                var createResult = await _userManager.CreateAsync(user);
+                if (!createResult.Succeeded)
+                {
+                    return IdentityFailure(createResult, "account.provision.create_failed");
+                }
+            }
+
+            if (!await _userManager.HasPasswordAsync(user))
+            {
+                var passwordResult = await _userManager.AddPasswordAsync(user, nationalCode);
+                if (!passwordResult.Succeeded)
+                {
+                    return IdentityFailure(passwordResult, "account.provision.initial_password_failed");
+                }
+            }
+
+            if (!await _roleManager.RoleExistsAsync("Employee"))
+            {
+                var roleResult = await _roleManager.CreateAsync(
+                    new IdentityRole<Guid>
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = "Employee"
+                    });
+
+                if (!roleResult.Succeeded && !await _roleManager.RoleExistsAsync("Employee"))
+                {
+                    return IdentityFailure(roleResult, "account.provision.role_create_failed");
+                }
+            }
+
+            if (!await _userManager.IsInRoleAsync(user, "Employee"))
+            {
+                var roleAssignment = await _userManager.AddToRoleAsync(user, "Employee");
+                if (!roleAssignment.Succeeded)
+                {
+                    return IdentityFailure(roleAssignment, "account.provision.role_assignment_failed");
+                }
+            }
+
+            if (linkedUser is null)
+            {
+                var linkResult = await _userManager.AddLoginAsync(
+                    user,
+                    new UserLoginInfo(issuer, subject, "Keycloak"));
+
+                if (!linkResult.Succeeded)
+                {
+                    return IdentityFailure(linkResult, "account.provision.identity_link_failed");
+                }
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return Result<UserAccountDto>.Success(ToDto(user));
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            // A concurrent first login may have won the unique EmployeeId race.
+            // Re-read the committed account and accept it only when the external
+            // identity link points to that exact account.
+            var winner = await _userManager.Users
+                .SingleOrDefaultAsync(user => user.EmployeeId == employee.Id, cancellationToken);
+            var winnerLink = await _userManager.FindByLoginAsync(issuer, subject);
+
+            if (winner is not null &&
+                winner.IsEnabled &&
+                winnerLink is not null &&
+                winnerLink.Id == winner.Id)
+            {
+                return Result<UserAccountDto>.Success(ToDto(winner));
+            }
+
+            return Failure(
+                "account.provision.concurrent_conflict",
+                "ایجاد حساب کارمند هم‌زمان با درخواست دیگری انجام شده است؛ ورود را دوباره تکرار کنید.");
+        }
+    }
+
+    private async Task<string?> GenerateEmployeeUserNameAsync(
+        string? firstName,
+        string? lastName,
+        string personnelCode,
+        int employeeId,
+        CancellationToken cancellationToken)
+    {
+        static string ToIdentityPart(string? value) =>
+            new string((value ?? string.Empty)
+                .Where(char.IsAsciiLetterOrDigit)
+                .ToArray())
+                .ToLowerInvariant();
+
+        var firstPart = ToIdentityPart(firstName);
+        var lastPart = ToIdentityPart(lastName);
+        var personnelPart = ToIdentityPart(personnelCode);
+
+        var baseName = firstPart.Length > 0 && lastPart.Length > 0
+            ? $"{lastPart}.{firstPart[0]}"
+            : $"employee.{(personnelPart.Length > 0 ? personnelPart : employeeId.ToString())}";
+
+        if (await _userManager.FindByNameAsync(baseName) is null)
+        {
+            return baseName;
+        }
+
+        var personnelSuffix = personnelPart.Length > 0
+            ? personnelPart
+            : employeeId.ToString();
+
+        var suffixedName = $"{baseName}.{personnelSuffix}";
+        if (await _userManager.FindByNameAsync(suffixedName) is null)
+        {
+            return suffixedName;
+        }
+
+        var employeeFallback = $"employee.{employeeId}";
+        return await _userManager.FindByNameAsync(employeeFallback) is null
+            ? employeeFallback
+            : null;
+    }
+
     private static UserAccountDto ToDto(ApplicationUser user) =>
         new(
             user.Id,
@@ -263,5 +481,47 @@ public sealed class UserAccountService : IUserAccountService
         return Failure(code, string.IsNullOrWhiteSpace(message)
             ? "عملیات مدیریت حساب کاربری انجام نشد."
             : message);
+    }
+}
+
+
+/// <summary>
+/// Allows the employee's NationalCode only as the first password for an
+/// employee-linked account. All other password changes use the standard
+/// ASP.NET Core Identity password policy.
+/// </summary>
+public sealed class NationalCodeInitialPasswordValidator : IPasswordValidator<ApplicationUser>
+{
+    private readonly SinaHRMDbContext _dbContext;
+
+    public NationalCodeInitialPasswordValidator(SinaHRMDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<IdentityResult> ValidateAsync(
+        UserManager<ApplicationUser> manager,
+        ApplicationUser user,
+        string? password)
+    {
+        if (user.PasswordHash is null &&
+            user.EmployeeId.HasValue &&
+            !string.IsNullOrWhiteSpace(password))
+        {
+            var nationalCode = await _dbContext.Emploies
+                .AsNoTracking()
+                .Where(employee => employee.Id == user.EmployeeId.Value)
+                .Select(employee => employee.NationalCode)
+                .SingleOrDefaultAsync();
+
+            if (!string.IsNullOrWhiteSpace(nationalCode) &&
+                string.Equals(nationalCode.Trim(), password, StringComparison.Ordinal))
+            {
+                return IdentityResult.Success;
+            }
+        }
+
+        return await new PasswordValidator<ApplicationUser>()
+            .ValidateAsync(manager, user, password);
     }
 }

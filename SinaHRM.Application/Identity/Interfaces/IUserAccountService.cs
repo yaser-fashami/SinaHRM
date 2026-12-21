@@ -18,6 +18,16 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Finds or provisions the employee account and links the validated Keycloak identity.
+    /// Must only be called after cryptographic validation of the external token.
+    /// </summary>
+    Task<Result<UserAccountDto>> ProvisionFromKeycloakAsync(
+        string personnelCode,
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Sets the first password for an account that does not have one yet.
     /// This operation must only be invoked by an authorized provisioning process.
     /// </summary>
