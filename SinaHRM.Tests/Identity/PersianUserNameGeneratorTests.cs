@@ -8,11 +8,11 @@ public sealed class PersianUserNameGeneratorTests
     private readonly PersianUserNameGenerator _sut = new();
 
     [Theory]
-    [InlineData("یاسر", "فشامی", "fshamy.y")]
-    [InlineData("محمد", "رضایی", "rzyy.m")]
-    [InlineData("علی", "اکبری", "akbry.a")]
-    [InlineData("مهدی", "قاسمی", "ghasmy.m")]
-    public void Generate_PersianNames_ReturnsExpectedAsciiUserName(
+    [InlineData("یاسر", "فشمی", "fashami.y")]
+    [InlineData("محمد", "رضایی", "rezaei.m")]
+    [InlineData("علی", "اکبری", "akbari.a")]
+    [InlineData("مهدی", "قاسمی", "ghasemi.m")]
+    public void Generate_PersianNames_ReturnsReadableAsciiUserName(
         string firstName,
         string lastName,
         string expected)
@@ -23,7 +23,7 @@ public sealed class PersianUserNameGeneratorTests
     }
 
     [Theory]
-    [InlineData("ياسر", "فشامي", "fshamy.y")]
+    [InlineData("ياسر", "فشمي", "fashami.y")]
     [InlineData("كريم", "مكي", "mky.k")]
     public void Generate_ArabicVariants_ReturnsSameNormalizedTransliteration(
         string firstName,
@@ -46,9 +46,9 @@ public sealed class PersianUserNameGeneratorTests
     [Fact]
     public void Generate_MixedPersianAndLatinNames_TransliteratesBothParts()
     {
-        var result = _sut.Generate("Yaser", "فشامی");
+        var result = _sut.Generate("Yaser", "فشمی");
 
-        Assert.Equal("fshamy.y", result);
+        Assert.Equal("fashami.y", result);
     }
 
     [Fact]
@@ -64,13 +64,13 @@ public sealed class PersianUserNameGeneratorTests
     {
         var result = _sut.Generate("مُحَمَّد", "رِضایی");
 
-        Assert.Equal("rzyy.m", result);
+        Assert.Equal("rezaei.m", result);
     }
 
     [Theory]
-    [InlineData(null, "فشامی")]
-    [InlineData("", "فشامی")]
-    [InlineData("   ", "فشامی")]
+    [InlineData(null, "فشمی")]
+    [InlineData("", "فشمی")]
+    [InlineData("   ", "فشمی")]
     [InlineData("یاسر", null)]
     [InlineData("یاسر", "")]
     [InlineData("یاسر", "   ")]
@@ -84,9 +84,9 @@ public sealed class PersianUserNameGeneratorTests
     }
 
     [Theory]
-    [InlineData("۱۲۳", "فشامی")]
+    [InlineData("۱۲۳", "فشمی")]
     [InlineData("یاسر", "۱۲۳")]
-    [InlineData("🙂", "فشامی")]
+    [InlineData("🙂", "فشمی")]
     [InlineData("یاسر", "🙂")]
     public void Generate_WhenNameHasNoTransliterableLetters_ReturnsNull(
         string firstName,
@@ -100,8 +100,8 @@ public sealed class PersianUserNameGeneratorTests
     [Fact]
     public void Generate_RepeatedCallsWithSameInput_ReturnsSameValue()
     {
-        var first = _sut.Generate("یاسر", "فشامی");
-        var second = _sut.Generate("یاسر", "فشامی");
+        var first = _sut.Generate("یاسر", "فشمی");
+        var second = _sut.Generate("یاسر", "فشمی");
 
         Assert.Equal(first, second);
     }
