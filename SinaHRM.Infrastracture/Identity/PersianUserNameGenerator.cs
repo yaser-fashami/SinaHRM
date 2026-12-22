@@ -5,11 +5,22 @@ using SinaHRM.Application.Identity.Interfaces;
 namespace SinaHRM.Infrastracture.Identity;
 
 /// <summary>
-/// Deterministic character-based transliteration for generating ASCII usernames.
-/// This is an identifier transliterator, not a linguistic pronunciation engine.
+/// Generates readable ASCII usernames from Persian or Latin names.
+/// Persian short vowels are not written consistently, so vowel restoration
+/// uses deterministic phonetic heuristics rather than claiming exact pronunciation.
 /// </summary>
 public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
 {
+    private static readonly IReadOnlyDictionary<(string First, string Second), string> VowelHints =
+        new Dictionary<(string First, string Second), string>
+        {
+            [("f", "sh")] = "a",
+            [("sh", "m")] = "a",
+            [("r", "z")] = "e",
+            [("b", "r")] = "a",
+            [("s", "m")] = "e"
+        };
+
     public string? Generate(string? firstName, string? lastName)
     {
         var firstPart = Transliterate(firstName);
@@ -36,7 +47,7 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
             .Replace('\u0649', '\u06CC')
             .Replace('\u0643', '\u06A9');
 
-        var result = new StringBuilder(normalized.Length * 2);
+        var raw = new StringBuilder(normalized.Length * 2);
 
         foreach (var character in normalized)
         {
@@ -50,17 +61,17 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
 
             if (character is >= 'A' and <= 'Z')
             {
-                result.Append(char.ToLowerInvariant(character));
+                raw.Append(char.ToLowerInvariant(character));
                 continue;
             }
 
             if (character is >= 'a' and <= 'z' or >= '0' and <= '9')
             {
-                result.Append(character);
+                raw.Append(character);
                 continue;
             }
 
-            result.Append(character switch
+            raw.Append(character switch
             {
                 'ا' or 'آ' or 'أ' or 'إ' or 'ٱ' => "a",
                 'ب' => "b",
@@ -92,6 +103,84 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
             });
         }
 
-        return result.ToString().ToLowerInvariant();
+        return RestoreShortVowels(raw.ToString());
     }
+
+    private static string RestoreShortVowels(string value)
+    {
+        if (value.Length == 0)
+        {
+            return value;
+        }
+
+        // Persian family-name ending -ایی is commonly rendered as -aei.
+        if (value.EndsWith("ayy", StringComparison.Ordinal))
+        {
+            value = value[..^2] + "ei";
+        }
+        // A final Persian Yeh normally represents the vowel sound "i".
+        else if (value.EndsWith('y'))
+        {
+            value = value[..^1] + "i";
+        }
+
+        var phonemes = Tokenize(value);
+        var result = new StringBuilder(value.Length + 4);
+
+        for (var index = 0; index < phonemes.Count; index++)
+        {
+            result.Append(phonemes[index]);
+
+            if (index == phonemes.Count - 1 ||
+                !IsConsonant(phonemes[index]) ||
+                !IsConsonant(phonemes[index + 1]))
+            {
+                continue;
+            }
+
+            if (VowelHints.TryGetValue(
+                    (phonemes[index], phonemes[index + 1]),
+                    out var vowel))
+            {
+                result.Append(vowel);
+            }
+        }
+
+        return result.ToString();
+    }
+
+    private static List<string> Tokenize(string value)
+    {
+        var result = new List<string>(value.Length);
+
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (index + 1 < value.Length &&
+                value.AsSpan(index, 2).SequenceEqual("sh"))
+            {
+                result.Add("sh");
+                index++;
+                continue;
+            }
+
+            if (index + 1 < value.Length &&
+                (value.AsSpan(index, 2).SequenceEqual("ch") ||
+                 value.AsSpan(index, 2).SequenceEqual("kh") ||
+                 value.AsSpan(index, 2).SequenceEqual("zh") ||
+                 value.AsSpan(index, 2).SequenceEqual("gh")))
+            {
+                result.Add(value.Substring(index, 2));
+                index++;
+                continue;
+            }
+
+            result.Add(value[index].ToString());
+        }
+
+        return result;
+    }
+
+    private static bool IsConsonant(string phoneme) =>
+        phoneme is not ("a" or "e" or "i" or "o" or "u" or "0" or "1" or "2" or
+            "3" or "4" or "5" or "6" or "7" or "8" or "9");
 }
