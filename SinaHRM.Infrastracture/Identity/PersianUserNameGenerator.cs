@@ -123,6 +123,7 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
             [("r", "g")] = "a",
             [("sh", "n")] = "e",
             [("kh", "h")] = "a",
+            [("j", "m")] = "o",
         };
 
     public string? Generate(string? firstName, string? lastName)
