@@ -1,3 +1,4 @@
+using Xunit;
 using SinaHRM.Infrastracture.Identity;
 
 namespace SinaHRM.Tests.Identity;
