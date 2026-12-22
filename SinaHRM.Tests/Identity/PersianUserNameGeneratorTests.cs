@@ -24,7 +24,7 @@ public sealed class PersianUserNameGeneratorTests
 
     [Theory]
     [InlineData("ياسر", "فشمي", "fashami.y")]
-    [InlineData("كريم", "مكي", "mky.k")]
+    [InlineData("كريم", "مكي", "mki.k")]
     public void Generate_ArabicVariants_ReturnsSameNormalizedTransliteration(
         string firstName,
         string lastName,
