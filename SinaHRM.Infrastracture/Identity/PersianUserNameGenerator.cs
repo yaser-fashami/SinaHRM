@@ -67,6 +67,16 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
             [("d", "kh")] = "o",
             [("t", "kh")] = "a",
             [("m", "kh")] = "o",
+            [("gh", "n")] = "a",
+            [("gh", "l")] = "o",
+            [("l", "m")] = "a",
+            [("s", "f")] = "a",
+            [("f", "v")] = "a",
+            [("gh", "s")] = "a",
+            [("h", "d")] = "a",
+            [("r", "t")] = "a",
+            [("kh", "d")] = "a",
+            [("m", "d")] = "a",
         };
 
     public string? Generate(string? firstName, string? lastName)
