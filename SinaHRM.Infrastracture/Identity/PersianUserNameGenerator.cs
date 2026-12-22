@@ -114,7 +114,7 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
         }
 
         // Persian family-name ending -ایی is commonly rendered as -aei.
-        if (value.EndsWith("ayy", StringComparison.Ordinal))
+        if (value.EndsWith("yy", StringComparison.Ordinal))
         {
             value = value[..^2] + "ei";
         }
