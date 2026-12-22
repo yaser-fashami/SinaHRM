@@ -35,7 +35,7 @@ public sealed class PersianUserNameGenerator : IPersianUserNameGenerator
             [("s", "n")] = "a",
             [("sh", "b")] = "a",
             [("n", "m")] = "a",
-            [("p", "r")] = "a",
+            [("p", "r")] = "u",
             [("r", "h")] = "a",
             [("n", "s")] = "a",
             [("s", "r")] = "e",
