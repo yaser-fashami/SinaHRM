@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.TicketStore;
 using Microsoft.Extensions.Caching.Distributed;
 using SinaHRM.WebUI.Authentication;
 using SinaHRM.WebUI.Services.ContractManagement;
