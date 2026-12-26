@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.TicketStore;
+using Microsoft.Extensions.Caching.Distributed;
 using SinaHRM.WebUI.Authentication;
 using SinaHRM.WebUI.Services.ContractManagement;
 using SinaHRM.WebUI.Services.Interfaces;
@@ -22,6 +26,11 @@ public static class DependencyInjection
 
         services.AddTransient<KeycloakTokenHandler>();
 
+        services.AddHttpClient("SinaHRM.Api", client =>
+        {
+            client.BaseAddress = baseUri;
+        });
+
         services.AddHttpClient<IContractManagementApiClient, ContractApiClient>(client =>
         {
             client.BaseAddress = baseUri;
@@ -29,5 +38,72 @@ public static class DependencyInjection
         .AddHttpMessageHandler<KeycloakTokenHandler>();
 
         return services;
+    }
+
+    public static IServiceCollection AddServerSideCookieTicketStore(this IServiceCollection services)
+    {
+        services.AddDistributedMemoryCache();
+        services.AddSingleton<ITicketStore, DistributedCacheTicketStore>();
+        services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+            .Configure<ITicketStore>((options, ticketStore) =>
+            {
+                options.SessionStore = ticketStore;
+            });
+
+        return services;
+    }
+}
+
+/// <summary>
+/// Stores authentication tickets, including saved access tokens, outside the browser cookie.
+/// The browser receives only the opaque ticket key.
+/// </summary>
+public sealed class DistributedCacheTicketStore(IDistributedCache cache) : ITicketStore
+{
+    private const string KeyPrefix = "SinaHRM:AuthTicket:";
+
+    public async Task<string> StoreAsync(AuthenticationTicket ticket)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        var key = Guid.NewGuid().ToString("N");
+        await SaveAsync(key, ticket);
+        return key;
+    }
+
+    public Task RenewAsync(string key, AuthenticationTicket ticket)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        return SaveAsync(key, ticket);
+    }
+
+    public async Task<AuthenticationTicket?> RetrieveAsync(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        var data = await cache.GetAsync(KeyPrefix + key);
+        return data is null ? null : TicketSerializer.Default.Deserialize(data);
+    }
+
+    public Task RemoveAsync(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return cache.RemoveAsync(KeyPrefix + key);
+    }
+
+    private Task SaveAsync(string key, AuthenticationTicket ticket)
+    {
+        var expiresAt = ticket.Properties.ExpiresUtc ?? DateTimeOffset.UtcNow.AddDays(14);
+        var options = new DistributedCacheEntryOptions
+        {
+            AbsoluteExpiration = expiresAt
+        };
+
+        return cache.SetAsync(
+            KeyPrefix + key,
+            TicketSerializer.Default.Serialize(ticket),
+            options);
     }
 }
