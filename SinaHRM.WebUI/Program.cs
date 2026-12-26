@@ -36,6 +36,7 @@ builder.Services.AddRazorPages(options =>
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddServerSideCookieTicketStore();
 
 builder.Services
     .AddAuthentication(options =>
