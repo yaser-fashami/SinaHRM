@@ -1,4 +1,4 @@
-﻿@page "/Login"
+@page "/Login"
 @model LoginModel
 @{
     Layout = "";
@@ -27,11 +27,19 @@
 
         <div class="form register">
             <h2>Local Login</h2>
-            <label>UserName</label>
-            <input type="text" placeholder="YaserFashami" />
-            <label>Password</label>
-            <input type="password" placeholder="••••••••" />
-            <button type="submit">Login</button>
+            <form method="post" asp-page-handler="Local">
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                {
+                    <div class="text-danger" role="alert">@Model.ErrorMessage</div>
+                }
+                <label asp-for="Input.UserName">UserName</label>
+                <input asp-for="Input.UserName" type="text" autocomplete="username" placeholder="YaserFashami" />
+                <label asp-for="Input.Password">Password</label>
+                <input asp-for="Input.Password" type="password" autocomplete="current-password" placeholder="••••••••" />
+                <button type="submit">Login</button>
+            </form>
         </div>
 
         <div class="hero login">
