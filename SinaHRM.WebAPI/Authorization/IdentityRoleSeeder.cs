@@ -128,6 +128,14 @@ public sealed class IdentityRoleSeeder(
             // "admin"; the forced-change flag limits its use to bootstrap only.
             // Hashing is still performed by ASP.NET Core Identity.
             admin.PasswordHash = userManager.PasswordHasher.HashPassword(admin, initialPassword);
+            var stampResult = await userManager.UpdateSecurityStampAsync(admin);
+            if (!stampResult.Succeeded)
+            {
+                var errors = string.Join("; ", stampResult.Errors.Select(error => error.Code));
+                throw new InvalidOperationException(
+                    $"Could not rotate the initial SystemAdmin security stamp. Identity errors: {errors}");
+            }
+
             admin.MustChangePassword = true;
             admin.IsSystemBootstrapAccount = true;
 
