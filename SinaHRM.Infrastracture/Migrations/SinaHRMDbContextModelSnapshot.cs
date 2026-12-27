@@ -1141,6 +1141,8 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                     b.Property<bool>("EmailConfirmed").HasColumnType("bit");
                     b.Property<int?>("EmployeeId").HasColumnType("int");
                     b.Property<bool>("IsEnabled").HasColumnType("bit");
+                    b.Property<bool>("MustChangePassword").HasDefaultValue(false).HasColumnType("bit");
+                    b.Property<bool>("IsSystemBootstrapAccount").HasDefaultValue(false).HasColumnType("bit");
                     b.Property<bool>("LockoutEnabled").HasColumnType("bit");
                     b.Property<DateTimeOffset?>("LockoutEnd").HasColumnType("datetimeoffset");
                     b.Property<string>("NormalizedEmail").HasMaxLength(256).HasColumnType("nvarchar(256)");
@@ -1152,6 +1154,7 @@ namespace SinaHRM.Infrastracture.Data.Sql.Migrations
                     b.Property<bool>("TwoFactorEnabled").HasColumnType("bit");
                     b.Property<string>("UserName").HasMaxLength(256).HasColumnType("nvarchar(256)");
                     b.HasKey("Id");
+                    b.HasIndex("IsSystemBootstrapAccount").IsUnique().HasFilter("[IsSystemBootstrapAccount] = 1");
                     b.HasIndex("EmployeeId").IsUnique().HasFilter("[EmployeeId] IS NOT NULL");
                     b.HasIndex("NormalizedEmail").HasDatabaseName("EmailIndex");
                     b.HasIndex("NormalizedUserName").IsUnique().HasDatabaseName("UserNameIndex").HasFilter("[NormalizedUserName] IS NOT NULL");
