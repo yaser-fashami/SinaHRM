@@ -101,6 +101,37 @@ public sealed class UserAccountService : IUserAccountService
             : Result<UserAccountDto>.Success(ToDto(user));
     }
 
+    public async Task<Result<IReadOnlyCollection<string>>> GetInternalRolesAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return Result<IReadOnlyCollection<string>>.Failure(
+                new Error("account.not_found", "حساب کاربری احرازشده دیگر وجود ندارد."));
+        }
+
+        if (!user.IsEnabled)
+        {
+            return Result<IReadOnlyCollection<string>>.Failure(
+                new Error("account.disabled", "حساب کاربری غیرفعال است."));
+        }
+
+        var roles = await _userManager.GetRolesAsync(user);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        IReadOnlyCollection<string> internalRoles = roles
+            .Where(role => !string.IsNullOrWhiteSpace(role))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(role => role, StringComparer.Ordinal)
+            .ToArray();
+
+        return Result<IReadOnlyCollection<string>>.Success(internalRoles);
+    }
+
     public async Task<Result<UserAccountDto>> SetInitialPasswordAsync(
         Guid userId,
         string password,

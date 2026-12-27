@@ -140,7 +140,8 @@ builder.Services
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidAudience = keycloakAudience,
-            NameClaimType = "preferred_username"
+            NameClaimType = "preferred_username",
+            RoleClaimType = "role"
         };
         options.Events = new JwtBearerEvents
         {
@@ -187,6 +188,20 @@ builder.Services
                 identity.AddClaim(new System.Security.Claims.Claim(
                     "sina_user_id",
                     provisionResult.Value.Id.ToString()));
+
+                var rolesResult = await userAccountService.GetInternalRolesAsync(
+                    provisionResult.Value.Id,
+                    context.HttpContext.RequestAborted);
+
+                if (rolesResult.IsFailure)
+                {
+                    context.Fail("The SinaHRM account is not eligible for authorization.");
+                    return;
+                }
+
+                IdentityRoleClaimsEnricher.ReplaceWithInternalRoles(
+                    context.Principal,
+                    rolesResult.Value);
             }
         };
     })
@@ -207,6 +222,42 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = "preferred_username",
             RoleClaimType = "role"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?
+                    .FindFirst("sina_user_id")?.Value;
+
+                if (!Guid.TryParse(userIdValue, out var userId))
+                {
+                    context.Fail("The local JWT does not contain a valid SinaHRM user identifier.");
+                    return;
+                }
+
+                if (context.Principal is null)
+                {
+                    context.Fail("The local JWT principal is missing.");
+                    return;
+                }
+
+                var userAccountService = context.HttpContext.RequestServices
+                    .GetRequiredService<IUserAccountService>();
+                var rolesResult = await userAccountService.GetInternalRolesAsync(
+                    userId,
+                    context.HttpContext.RequestAborted);
+
+                if (rolesResult.IsFailure)
+                {
+                    context.Fail("The SinaHRM account is not eligible for authorization.");
+                    return;
+                }
+
+                IdentityRoleClaimsEnricher.ReplaceWithInternalRoles(
+                    context.Principal,
+                    rolesResult.Value);
+            }
         };
     });
 

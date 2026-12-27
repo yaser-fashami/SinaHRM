@@ -18,6 +18,14 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Loads the current roles assigned to an enabled internal SinaHRM account.
+    /// The returned roles are the sole source for authorization role claims.
+    /// </summary>
+    Task<Result<IReadOnlyCollection<string>>> GetInternalRolesAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Finds or provisions the employee account and links the validated Keycloak identity.
     /// Must only be called after cryptographic validation of the external token.
     /// </summary>
