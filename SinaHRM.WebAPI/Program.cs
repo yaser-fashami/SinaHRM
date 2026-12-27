@@ -20,6 +20,7 @@ using SinaHRM.Infrastracture.Identity;
 using SinaHRM.Infrastracture.Data.Sql.Repositories;
 using SinaHRM.WebAPI.BackgroundServices;
 using SinaHRM.WebAPI.Services;
+using SinaHRM.WebAPI.Authorization;
 
 const string KeycloakScheme = "Keycloak";
 const string LocalJwtScheme = "LocalJwt";
@@ -261,7 +262,7 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddSinaAuthorization();
 
 builder.Services.AddApiVersioning(options =>
 {
@@ -309,6 +310,7 @@ builder.Services.AddScoped<IContractManagementService, ContractManagementService
 builder.Services.AddScoped<IEmploymentContractRepository, EmploymentContractRepository>();
 builder.Services.AddSingleton<IPersianUserNameGenerator, PersianUserNameGenerator>();
 builder.Services.AddScoped<IUserAccountService, UserAccountService>();
+builder.Services.AddScoped<IdentityRoleSeeder>();
 builder.Services.AddScoped<ILocalAuthenticationService, LocalAuthenticationService>();
 builder.Services.AddSingleton<LocalJwtTokenService>();
 builder.Services.AddScoped<IContractWorkflowService, ContractWorkflowService>();
@@ -322,6 +324,13 @@ builder.Services.AddHostedService<WorkflowInboxReaperHostedService>();
 builder.Services.AddHostedService<WorkflowInboxProcessorHostedService>();
 
 var app = builder.Build();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var roleSeeder = scope.ServiceProvider.GetRequiredService<IdentityRoleSeeder>();
+    await roleSeeder.SeedAsync(CancellationToken.None);
+}
+
 
 if (app.Environment.IsDevelopment())
 {

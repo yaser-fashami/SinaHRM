@@ -23,6 +23,7 @@ public class ContractManagementController : ControllerBase
     }
 
     #region Personnel
+    [Authorize(Policy = SinaAuthorizationPolicies.PersonnelReadAll)]
     [HttpGet("GetAllPersonnels")]
     public async Task<ActionResult<IReadOnlyList<PersonnelListItemDto>>> GetAllPersonnels(CancellationToken cancellationToken)
     {
@@ -30,6 +31,7 @@ public class ContractManagementController : ControllerBase
         return Ok(personnels.Value);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.PersonnelReadAll)]
     [HttpGet("GetPersonnel")]
     public async Task<ActionResult<IReadOnlyList<PersonnelListItemDto>>> GetPersonnel(int id)
     {
@@ -37,6 +39,7 @@ public class ContractManagementController : ControllerBase
         return Ok(personnel.Value);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractTemplateManage)]
     [HttpGet("GetHRContractTemplate")]
     public async Task<ActionResult<IReadOnlyList<PersonnelListItemDto>>> HRContractTemplate(string code)
     {
@@ -44,6 +47,7 @@ public class ContractManagementController : ControllerBase
         return Ok(result.Value.TemplateText);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractTemplateManage)]
     [HttpPost("SaveCT")]
     public async Task<ActionResult> SaveContractTemplate([FromBody] JsonDocument body)
     {
@@ -59,6 +63,7 @@ public class ContractManagementController : ControllerBase
             statusCode: StatusCodes.Status500InternalServerError);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractCreate)]
     [HttpPost("StartContractProcess")]
     public async Task<ActionResult> StartContractProcess([FromBody] List<int> ids, CancellationToken cancellationToken)
     {
@@ -77,6 +82,7 @@ public class ContractManagementController : ControllerBase
     #endregion
 
     #region Contract
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractReadAll)]
     [HttpGet("GetAllContracts")]
     public async Task<ActionResult<IReadOnlyList<ContractListItemDto>>> GetAllContracts(CancellationToken cancellationToken)
     {
@@ -92,6 +98,7 @@ public class ContractManagementController : ControllerBase
             statusCode: StatusCodes.Status500InternalServerError);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractReadAll)]
     [HttpGet("contract-viewer")]
     public async Task<ActionResult> ContractViewer(int id, CancellationToken cancellationToken)
     {
@@ -107,6 +114,7 @@ public class ContractManagementController : ControllerBase
             statusCode: StatusCodes.Status500InternalServerError);
     }
 
+    [Authorize(Policy = SinaAuthorizationPolicies.HrContractKpiRead)]
     [HttpGet("GetHRContractKPIs")]
     public async Task<ActionResult> GetHRContractKPIs()
     {
