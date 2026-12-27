@@ -771,6 +771,28 @@ public sealed class ContractWorkflowServiceTests
             return Task.FromResult(_contract?.Id == contractId ? _contract : null);
         }
 
+        public Task<IReadOnlyList<EmploymentContract>> GetForEmployeeAsync(
+            int employeeId,
+            CancellationToken cancellationToken)
+        {
+            IReadOnlyList<EmploymentContract> contracts =
+                _contract is not null && _contract.EmployeeId == employeeId
+                    ? [_contract]
+                    : [];
+            return Task.FromResult(contracts);
+        }
+
+        public Task<EmploymentContract?> GetForEmployeeAsync(
+            int contractId,
+            int employeeId,
+            CancellationToken cancellationToken)
+        {
+            return Task.FromResult(
+                _contract?.Id == contractId && _contract.EmployeeId == employeeId
+                    ? _contract
+                    : null);
+        }
+
         public Task<ContractWorkflowReference?> GetWorkflowReferenceAsync(
             int contractId,
             CancellationToken cancellationToken)

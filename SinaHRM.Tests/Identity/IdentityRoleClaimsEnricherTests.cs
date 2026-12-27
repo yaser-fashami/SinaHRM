@@ -35,6 +35,36 @@ public sealed class IdentityRoleClaimsEnricherTests
     }
 
     [Fact]
+    public void ReplaceWithInternalEmployeeId_ReplacesExternalClaimWithInternalValue()
+    {
+        var identity = new ClaimsIdentity(
+            [
+                new Claim("sina_employee_id", "999"),
+                new Claim("sub", "external-subject")
+            ],
+            "Bearer");
+        var principal = new ClaimsPrincipal(identity);
+
+        IdentityRoleClaimsEnricher.ReplaceWithInternalEmployeeId(principal, 42);
+
+        Assert.Equal("42", principal.FindFirst("sina_employee_id")?.Value);
+        Assert.Equal("external-subject", principal.FindFirst("sub")?.Value);
+    }
+
+    [Fact]
+    public void ReplaceWithInternalEmployeeId_WhenAccountHasNoEmployee_RemovesExternalClaim()
+    {
+        var identity = new ClaimsIdentity(
+            [new Claim("sina_employee_id", "999")],
+            "Bearer");
+        var principal = new ClaimsPrincipal(identity);
+
+        IdentityRoleClaimsEnricher.ReplaceWithInternalEmployeeId(principal, null);
+
+        Assert.Null(principal.FindFirst("sina_employee_id"));
+    }
+
+    [Fact]
     public void ReplaceWithInternalRoles_WithNoInternalRoles_RemovesAllSuppliedRoleClaims()
     {
         var identity = new ClaimsIdentity(

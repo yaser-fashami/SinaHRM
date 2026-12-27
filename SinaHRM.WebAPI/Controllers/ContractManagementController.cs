@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SinaHRM.Application.ContractManagement.DTOs;
 using SinaHRM.Application.ContractManagement.Interfaces;
+using SinaHRM.WebAPI.Authorization;
 using System.Text.Json;
 
 namespace SinaHRM.API.Controllers;
