@@ -30,4 +30,27 @@ public sealed class HttpCurrentUserService(
             return userId;
         }
     }
+
+    public int? EmployeeId
+    {
+        get
+        {
+            var principal = httpContextAccessor.HttpContext?.User;
+
+            if (principal?.Identity?.IsAuthenticated != true)
+            {
+                throw new InvalidOperationException(
+                    "The current HTTP request does not have an authenticated user.");
+            }
+
+            var employeeIdValue = principal.FindFirst("sina_employee_id")?.Value;
+            return int.TryParse(
+                employeeIdValue,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var employeeId)
+                ? employeeId
+                : null;
+        }
+    }
 }

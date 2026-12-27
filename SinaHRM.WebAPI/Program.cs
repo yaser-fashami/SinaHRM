@@ -203,6 +203,32 @@ builder.Services
                 IdentityRoleClaimsEnricher.ReplaceWithInternalRoles(
                     context.Principal,
                     rolesResult.Value);
+
+                var accountResult = await userAccountService.GetByIdAsync(
+                    userId,
+                    context.HttpContext.RequestAborted);
+                if (accountResult.IsFailure)
+                {
+                    context.Fail("The SinaHRM account could not be resolved.");
+                    return;
+                }
+
+                IdentityRoleClaimsEnricher.ReplaceWithInternalEmployeeId(
+                    context.Principal,
+                    accountResult.Value.EmployeeId);
+
+                var accountResult = await userAccountService.GetByIdAsync(
+                    provisionResult.Value.Id,
+                    context.HttpContext.RequestAborted);
+                if (accountResult.IsFailure)
+                {
+                    context.Fail("The SinaHRM account could not be resolved.");
+                    return;
+                }
+
+                IdentityRoleClaimsEnricher.ReplaceWithInternalEmployeeId(
+                    context.Principal,
+                    accountResult.Value.EmployeeId);
             }
         };
     })

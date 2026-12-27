@@ -1,10 +1,8 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using SinaHRM.Application.ContractManagement.DTOs;
 using SinaHRM.Application.ContractManagement.Interfaces;
-using SinaHRM.Domain.Common;
 using System.Text.Json;
 
 namespace SinaHRM.API.Controllers;
@@ -78,7 +76,6 @@ public class ContractManagementController : ControllerBase
             detail: result.Error.Message,
             statusCode: StatusCodes.Status500InternalServerError);
     }
-
     #endregion
 
     #region Contract
@@ -112,6 +109,52 @@ public class ContractManagementController : ControllerBase
             title: "Internal Server Error",
             detail: result.Error.Message,
             statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractReadOwn)]
+    [HttpGet("my-contracts")]
+    public async Task<ActionResult<IReadOnlyList<OwnEmploymentContractListItemDto>>> GetMyContracts(
+        CancellationToken cancellationToken)
+    {
+        var result = await _cmService.GetMyContractsAsync(cancellationToken);
+        if (result.IsSuccess)
+        {
+            return Ok(result.Value);
+        }
+
+        return result.Error.Code == "403"
+            ? Forbid()
+            : Problem(
+                title: "Unable to retrieve own contracts",
+                detail: result.Error.Message,
+                statusCode: result.Error.Code == "404"
+                    ? StatusCodes.Status404NotFound
+                    : StatusCodes.Status400BadRequest);
+    }
+
+    [Authorize(Policy = SinaAuthorizationPolicies.ContractReadOwn)]
+    [HttpGet("my-contracts/{id:int}")]
+    public async Task<ActionResult<OwnEmploymentContractDetailsDto>> GetMyContract(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _cmService.GetMyContractAsync(id, cancellationToken);
+        if (result.IsSuccess)
+        {
+            return Ok(result.Value);
+        }
+
+        return result.Error.Code switch
+        {
+            "403" => Forbid(),
+            "404" => NotFound(),
+            _ => BadRequest(new ProblemDetails
+            {
+                Title = "Unable to retrieve own contract",
+                Detail = result.Error.Message,
+                Status = StatusCodes.Status400BadRequest
+            })
+        };
     }
 
     [Authorize(Policy = SinaAuthorizationPolicies.HrContractKpiRead)]

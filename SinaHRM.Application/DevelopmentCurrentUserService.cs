@@ -7,4 +7,6 @@ public sealed class DevelopmentCurrentUserService
 {
     public Guid UserId =>
         Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public int? EmployeeId => null;
 }

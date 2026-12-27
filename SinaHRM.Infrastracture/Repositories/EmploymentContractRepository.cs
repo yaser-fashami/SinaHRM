@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SinaHRM.Application.ContractManagement.Interfaces;
 using SinaHRM.Application.Integrations.WorkflowEngine.Contracts;
 using SinaHRM.Domain.Common;
@@ -6,7 +6,6 @@ using SinaHRM.Domain.Entities;
 using SinaHRM.Domain.Enums;
 using SinaHRM.Domain.Exceptions;
 using SinaHRM.Infrastracture;
-using System.Data;
 
 public sealed class EmploymentContractRepository : IEmploymentContractRepository
 {
@@ -18,7 +17,6 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
         _context = context;
         _periodService = periodService;
     }
-
 
     public async Task<string> GetContractNumberAsync(bool isTehran, DateOnly contractDate, CancellationToken cancellationToken = default)
     {
@@ -36,7 +34,12 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
 
         var sequence = lastSequence is null
             ? 1
-            : int.Parse(lastSequence) + 1;
+            : int.Parse(lastSequence);
+
+        if (lastSequence is not null)
+        {
+            sequence++;
+        }
 
         if (sequence > 99999)
         {
@@ -45,12 +48,12 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
         }
 
         var prefix = isTehran ? "TH" : "BN";
-
-
         return $"{prefix}{periodCode}-{sequence:D5}";
     }
 
-    public async Task<DateOnly?> GetLatestValidContractEndDateAsync(int employeeId, CancellationToken cancellationToken = default)
+    public async Task<DateOnly?> GetLatestValidContractEndDateAsync(
+        int employeeId,
+        CancellationToken cancellationToken = default)
     {
         return await _context.EmploymentContracts
             .AsNoTracking()
@@ -63,7 +66,6 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-
     public async Task<EmploymentContract?> GetForWorkflowStartAsync(
         int contractId,
         CancellationToken cancellationToken)
@@ -72,6 +74,31 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
             .AsNoTracking()
             .SingleOrDefaultAsync(
                 x => x.Id == contractId && !x.IsDelete,
+                cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<EmploymentContract>> GetForEmployeeAsync(
+        int employeeId,
+        CancellationToken cancellationToken)
+    {
+        return await _context.EmploymentContracts
+            .AsNoTracking()
+            .Where(contract => !contract.IsDelete && contract.EmployeeId == employeeId)
+            .OrderByDescending(contract => contract.StartDate)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<EmploymentContract?> GetForEmployeeAsync(
+        int contractId,
+        int employeeId,
+        CancellationToken cancellationToken)
+    {
+        return await _context.EmploymentContracts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                contract => !contract.IsDelete &&
+                            contract.Id == contractId &&
+                            contract.EmployeeId == employeeId,
                 cancellationToken);
     }
 
@@ -109,38 +136,40 @@ public sealed class EmploymentContractRepository : IEmploymentContractRepository
         return affected == 1;
     }
 
-    public async Task<Result<EmploymentContract>> SaveContractWithGeneratedContractNumberAsync(EmploymentContract contract, CancellationToken cancellationToken = default)
+    public async Task<Result<EmploymentContract>> SaveContractWithGeneratedContractNumberAsync(
+        EmploymentContract contract,
+        CancellationToken cancellationToken = default)
     {
-        Result<EmploymentContract> result;
         try
         {
             var hasInProcessContract = await _context.EmploymentContracts
-                                            .AnyAsync(x =>
-                                                x.EmployeeId == contract.EmployeeId &&
-                                                (x.Status == EmploymentContractStatus.Draft ||
-                                                 x.Status == EmploymentContractStatus.InWorkflow ||
-                                                 x.Status == EmploymentContractStatus.PendingSignature ||
-                                                 x.Status == EmploymentContractStatus.Signed ||
-                                                 x.Status == EmploymentContractStatus.Rejected),
-                                                 cancellationToken);
+                .AnyAsync(x =>
+                    x.EmployeeId == contract.EmployeeId &&
+                    (x.Status == EmploymentContractStatus.Draft ||
+                     x.Status == EmploymentContractStatus.InWorkflow ||
+                     x.Status == EmploymentContractStatus.PendingSignature ||
+                     x.Status == EmploymentContractStatus.Signed ||
+                     x.Status == EmploymentContractStatus.Rejected),
+                    cancellationToken);
 
             if (hasInProcessContract)
             {
-                result = Result<EmploymentContract>.Failure(new InProcessContractExistError(contract.ContractNumber.Substring(2, 5), contract.DisplayEmployee?.FullName));
-                return result;
+                return Result<EmploymentContract>.Failure(
+                    new InProcessContractExistError(
+                        contract.ContractNumber.Substring(2, 5),
+                        contract.DisplayEmployee?.FullName));
             }
-            await _context.EmploymentContracts.AddAsync(contract, cancellationToken);
 
+            await _context.EmploymentContracts.AddAsync(contract, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
-            result = Result<EmploymentContract>.Success(contract, $" قرارداد به شماره {contract.ContractNumber} برای {contract.DisplayEmployee?.FullName} در وضعیت پیش نویس ثبت شد");
+
+            return Result<EmploymentContract>.Success(
+                contract,
+                $" قرارداد به شماره {contract.ContractNumber} برای {contract.DisplayEmployee?.FullName} در وضعیت پیش نویس ثبت شد");
         }
         catch (Exception ex)
         {
-            result = Result<EmploymentContract>.Failure(new ExceptionError(ex));
+            return Result<EmploymentContract>.Failure(new ExceptionError(ex));
         }
-
-        return result;
     }
-
-
 }

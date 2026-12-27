@@ -1,4 +1,4 @@
-﻿using SinaHRM.Application.ContractManagement.DTOs;
+using SinaHRM.Application.ContractManagement.DTOs;
 using SinaHRM.Domain.Common;
 using SinaHRM.Domain.Entities;
 using System.Text.Json;
@@ -17,9 +17,14 @@ public interface IContractManagementService
 
     Task<Result> CreateContract(IReadOnlyList<int> employeeIds, CancellationToken cancellationToken);
 
-
-
     Task<Result<IReadOnlyList<ContractListItemDto>>> GetAllContractAsync(CancellationToken cancellationToken);
+
+    Task<Result<IReadOnlyList<OwnEmploymentContractListItemDto>>> GetMyContractsAsync(
+        CancellationToken cancellationToken);
+
+    Task<Result<OwnEmploymentContractDetailsDto>> GetMyContractAsync(
+        int contractId,
+        CancellationToken cancellationToken);
 
     Task<Result<string>> GetContractById(int id, CancellationToken cancellationToken);
 

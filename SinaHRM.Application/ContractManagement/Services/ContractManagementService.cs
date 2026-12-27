@@ -1,4 +1,5 @@
-﻿using SinaHRM.Application.Abstractions.Persistence;
+using SinaHRM.Application.Abstractions;
+using SinaHRM.Application.Abstractions.Persistence;
 using SinaHRM.Application.ContractManagement.DTOs;
 using SinaHRM.Application.ContractManagement.Interfaces;
 using SinaHRM.Application.Helpers;
@@ -6,7 +7,6 @@ using SinaHRM.Domain.Common;
 using SinaHRM.Domain.Entities;
 using SinaHRM.Domain.Enums;
 using SinaHRM.Domain.Exceptions;
-using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -15,17 +15,20 @@ namespace SinaHRM.Application.ContractManagement.Services;
 
 public class ContractManagementService : IContractManagementService
 {
+    private readonly ICurrentUserService _currentUserService;
     private readonly IContractManagementRepository _CMRepo;
     private readonly IEmploymentContractRepository _EMRepo;
     private readonly IPersianDatePeriodService _PDService;
     private readonly IHtmlTemplateService _HTMLTempService;
 
     public ContractManagementService(
+        ICurrentUserService currentUserService,
         IContractManagementRepository cmRepo,
         IEmploymentContractRepository emRepo,
         IPersianDatePeriodService pDService,
         IHtmlTemplateService hTMLTempService)
     {
+        _currentUserService = currentUserService;
         _CMRepo = cmRepo;
         _EMRepo = emRepo;
         _PDService = pDService;
@@ -38,18 +41,15 @@ public class ContractManagementService : IContractManagementService
         return await _CMRepo.GetAllPersonnelAsync(cancellationToken);
     }
 
-
     public async Task<Result<PersonnelListItemDto>> GetPersonnelDetailByIdAsync(int id)
     {
         return await _CMRepo.GetPersonnelDetailByIdAsync(id);
     }
-
     #endregion
 
     #region Contract Template
     public async Task<Result> SaveContractTemplate(JsonDocument input)
     {
-
         JsonElement root = input.RootElement;
         string code = root.GetProperty("code").GetString()!;
         string text = root.GetProperty("text").GetString()!;
@@ -63,18 +63,14 @@ public class ContractManagementService : IContractManagementService
         {
             return await _CMRepo.SaveContractTemplateAsync(text, code, 1);
         }
-        else
-        {
-            return Result.Failure(new Error("102", "contract template exist and nothing has changed"));
-        }
 
+        return Result.Failure(new Error("102", "contract template exist and nothing has changed"));
     }
 
     public async Task<Result<EmploymentContractTemplateVersion>> GetEmploymentContractTemplate(string code)
     {
         return await _CMRepo.GetContractTemplateByCodeAsync(code);
     }
-
     #endregion
 
     #region Contract
@@ -103,6 +99,7 @@ public class ContractManagementService : IContractManagementService
                 {
                     lastContractEndDate = lastContractEndDate.Value.AddDays(1);
                 }
+
                 contract.EmployeeId = employee.Id;
                 contract.DisplayEmployee = new Employee
                 {
@@ -114,7 +111,8 @@ public class ContractManagementService : IContractManagementService
                 if (contract.StartDate.Month == 9 && contract.StartDate.Day == 23)
                 {
                     contract.EndDate = new(contract.StartDate.Year + 1, 3, 21);
-                }else if (contract.StartDate.Month == 3 && contract.StartDate.Day == 20)
+                }
+                else if (contract.StartDate.Month == 3 && contract.StartDate.Day == 20)
                 {
                     contract.EndDate = new(contract.StartDate.Year, 9, 23);
                 }
@@ -137,18 +135,9 @@ public class ContractManagementService : IContractManagementService
                     contract.ContractNumber = await _EMRepo.GetContractNumberAsync(false, lastContractEndDate.Value);
                     contract.FinalText = _HTMLTempService.Render(tempVersionBN.Value.TemplateText, parametersContract);
                 }
-                
+
                 contractWithNumber = await _EMRepo.SaveContractWithGeneratedContractNumberAsync(contract, cancellationToken);
-
-                if (contractWithNumber.IsFailure)
-                {
-                    contracts.Add(Result<EmploymentContract>.Failure(contractWithNumber.Error));
-                }
-                else
-                {
-                    contracts.Add(contractWithNumber);
-                }
-
+                contracts.Add(contractWithNumber);
             }
 
             StringBuilder msg = new();
@@ -157,6 +146,7 @@ public class ContractManagementService : IContractManagementService
                 msg.Append($" تعداد {contracts.Count(c => c.IsSuccess)} .قرارداد  در وضعیت پیش نویس ثبت شد");
                 msg.Append("<br/>");
             }
+
             foreach (var contract in contracts)
             {
                 if (contract.IsFailure)
@@ -187,6 +177,66 @@ public class ContractManagementService : IContractManagementService
         return await _CMRepo.GetAllContractAsync(cancellationToken);
     }
 
+    public async Task<Result<IReadOnlyList<OwnEmploymentContractListItemDto>>> GetMyContractsAsync(
+        CancellationToken cancellationToken)
+    {
+        if (_currentUserService.EmployeeId is not int employeeId)
+        {
+            return Result<IReadOnlyList<OwnEmploymentContractListItemDto>>.Failure(
+                new Error("403", "حساب کاربری به پرونده پرسنلی متصل نیست."));
+        }
+
+        var contracts = await _EMRepo.GetForEmployeeAsync(employeeId, cancellationToken);
+        IReadOnlyList<OwnEmploymentContractListItemDto> result = contracts
+            .Select(contract => new OwnEmploymentContractListItemDto(
+                contract.Id,
+                contract.ContractNumber,
+                contract.StartDate,
+                contract.EndDate,
+                contract.Status))
+            .ToArray();
+
+        return Result<IReadOnlyList<OwnEmploymentContractListItemDto>>.Success(result);
+    }
+
+    public async Task<Result<OwnEmploymentContractDetailsDto>> GetMyContractAsync(
+        int contractId,
+        CancellationToken cancellationToken)
+    {
+        if (contractId <= 0)
+        {
+            return Result<OwnEmploymentContractDetailsDto>.Failure(
+                new Error("400", "شناسه قرارداد معتبر نیست."));
+        }
+
+        if (_currentUserService.EmployeeId is not int employeeId)
+        {
+            return Result<OwnEmploymentContractDetailsDto>.Failure(
+                new Error("403", "حساب کاربری به پرونده پرسنلی متصل نیست."));
+        }
+
+        var contract = await _EMRepo.GetForEmployeeAsync(
+            contractId,
+            employeeId,
+            cancellationToken);
+
+        if (contract is null)
+        {
+            return Result<OwnEmploymentContractDetailsDto>.Failure(
+                new Error("404", "قرارداد موردنظر پیدا نشد."));
+        }
+
+        return Result<OwnEmploymentContractDetailsDto>.Success(
+            new OwnEmploymentContractDetailsDto(
+                contract.Id,
+                contract.ContractNumber,
+                contract.StartDate,
+                contract.EndDate,
+                contract.Status,
+                contract.FinalText,
+                contract.SignatureCompletedAtUtc));
+    }
+
     public async Task<Result<string>> GetContractById(int id, CancellationToken cancellationToken)
     {
         return await _CMRepo.GetContractByIdAsync(id, cancellationToken);
@@ -194,25 +244,14 @@ public class ContractManagementService : IContractManagementService
 
     public async Task<Result<short[]>> GetHRContractKPIs()
     {
-        Result<short[]> result;
         var res = await _CMRepo.GetHRContractKPIsAsync();
-        if (res.All(c => c != -1))
-        {
-            result = Result<short[]>.Success(res);
-        }
-        else
-        {
-            result = Result<short[]>.Failure(new CountOperationError());
-        }
-
-        return result;
+        return res.All(c => c != -1)
+            ? Result<short[]>.Success(res)
+            : Result<short[]>.Failure(new CountOperationError());
     }
     #endregion
 
-
-
     #region Private Methods
-
     private static Dictionary<string, string> CreateParametersContract(Employee employee, EmploymentContract contract)
     {
         Dictionary<string, string> financialItems = new()
@@ -227,7 +266,7 @@ public class ContractManagementService : IContractManagementService
             { "Employee.FatherName", employee.FatherName },
             { "Employee.NationalCode", employee.NationalCode },
             { "Employee.MobileNumber", employee.MobileNumber is null ? " " : employee.MobileNumber },
-            { "Employee.BirthCetificateNumber", employee.BirthCertificateNumber.Length == 0 ? " ": employee.BirthCertificateNumber },
+            { "Employee.BirthCetificateNumber", employee.BirthCertificateNumber.Length == 0 ? " " : employee.BirthCertificateNumber },
             { "Employee.PlaceOfIssueanceOfBirthCertification", employee.PlaceOfIssuanceOfBirthCertificate },
             { "Employee.PlaceBirth", employee.PlaceBirth },
             { "Employee.NumberOfChildren", employee.NumberOfChildren is null ? " " : employee.NumberOfChildren.Value.ToString() },
@@ -239,23 +278,19 @@ public class ContractManagementService : IContractManagementService
             { "EmploymentContract.EmploymentContractType", FarsiConverter.ConvertEmploymentContractTypeToFarsi(contract.ContractType.ToString()) },
             { "EmploymentContract.ContractNumber", contract.ContractNumber },
             { "EmploymentContract.StartDate", DateConversionUtility.GregorianToPersian(contract.StartDate) },
-            { "EmploymentContract.EndDate", DateConversionUtility.GregorianToPersian(contract.EndDate.Value) },
-            { "EmploymentContract.SignatureCompleteAtUtc", contract.SignatureCompletedAtUtc is null? " ": DateConversionUtility.GregorianToPersian(contract.SignatureCompletedAtUtc.Value.DateTime) },
+            { "EmploymentContract.EndDate", DateConversionUtility.GregorianToPersian(contract.EndDate!.Value) },
+            { "EmploymentContract.SignatureCompleteAtUtc", contract.SignatureCompletedAtUtc is null ? " " : DateConversionUtility.GregorianToPersian(contract.SignatureCompletedAtUtc.Value.DateTime) },
             { "Employee.BaseSalary", employee.BaseSalary.ToString("N0", CultureInfo.InvariantCulture) },
             { "Employee.YearsBase", employee.YearsBase?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
-            { "Employee.HousingBonous", employee.HousingBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },  
+            { "Employee.HousingBonous", employee.HousingBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
             { "Employee.WorkerBonous", employee.WorkerBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
             { "Employee.ResponsibilitySalary", employee.ResponsibilitySalary?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
-            { "Employee.MartialBonous", employee.MartialBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0"  },
+            { "Employee.MartialBonous", employee.MartialBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
             { "Employee.ChildrenBonous", employee.ChildrenBonous?.ToString("N0", CultureInfo.InvariantCulture) ?? "0" },
             { "Employee.Total", employee.TotalSalary.ToString("N0", CultureInfo.InvariantCulture) }
         };
 
         return financialItems;
     }
-
-
-
-
     #endregion
 }

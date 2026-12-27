@@ -23,6 +23,15 @@ public interface IEmploymentContractRepository
         int contractId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<EmploymentContract>> GetForEmployeeAsync(
+        int employeeId,
+        CancellationToken cancellationToken);
+
+    Task<EmploymentContract?> GetForEmployeeAsync(
+        int contractId,
+        int employeeId,
+        CancellationToken cancellationToken);
+
     Task<ContractWorkflowReference?> GetWorkflowReferenceAsync(
         int contractId,
         CancellationToken cancellationToken);
