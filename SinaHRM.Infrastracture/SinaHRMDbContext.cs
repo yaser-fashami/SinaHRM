@@ -102,6 +102,19 @@ public class SinaHRMDbContext : IdentityDbContext<ApplicationUser, IdentityRole<
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<ApplicationUser>()
+            .Property(user => user.MustChangePassword)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .Property(user => user.IsSystemBootstrapAccount)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasIndex(user => user.IsSystemBootstrapAccount)
+            .IsUnique()
+            .HasFilter("[IsSystemBootstrapAccount] = 1");
+
+        modelBuilder.Entity<ApplicationUser>()
             .HasIndex(user => user.EmployeeId)
             .IsUnique()
             .HasFilter("[EmployeeId] IS NOT NULL");
