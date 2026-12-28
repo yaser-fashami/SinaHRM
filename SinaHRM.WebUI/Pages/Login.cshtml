@@ -50,7 +50,8 @@
 
         <div class="form login">
             <h2>Login In SSO</h2>
-            <form method="get" asp-page="/Login" asp-page-handler="Organization">
+            <form method="get" action="/Login">
+                <input type="hidden" name="handler" value="Organization" />
                 <button type="submit">my.spmco.co</button>
             </form>
             <div class="socials">
