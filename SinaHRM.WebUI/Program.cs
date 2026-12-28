@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using SinaHRM.WebUI.Authentication;
+using SinaHRM.WebUI.Filters;
 using SinaHRM.WebUI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,7 +34,12 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/");
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/Error");
+})
+.AddMvcOptions(options =>
+{
+    options.Filters.AddService<ApiErrorPageFilter>();
 });
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddApiServices(builder.Configuration);
 builder.Services.AddServerSideCookieTicketStore();
@@ -55,6 +61,12 @@ builder.Services
         options.LoginPath = "/Login";
         options.AccessDeniedPath = "/Error";
         options.SlidingExpiration = true;
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            var redirectUri = $"{context.Request.PathBase}{options.AccessDeniedPath}?accessDenied=true";
+            context.Response.Redirect(redirectUri);
+            return Task.CompletedTask;
+        };
     })
     .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
     {
