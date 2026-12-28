@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Caching.Distributed;
 using SinaHRM.WebUI.Authentication;
+using SinaHRM.WebUI.Filters;
 using SinaHRM.WebUI.Services.ContractManagement;
+using SinaHRM.WebUI.Services.Exceptions;
 using SinaHRM.WebUI.Services.Interfaces;
 
 namespace SinaHRM.WebUI.Services;
@@ -24,6 +26,8 @@ public static class DependencyInjection
         }
 
         services.AddTransient<KeycloakTokenHandler>();
+        services.AddTransient<ApiErrorHandler>();
+        services.AddScoped<ApiErrorPageFilter>();
 
         services.AddHttpClient("SinaHRM.Api", client =>
         {
@@ -34,7 +38,8 @@ public static class DependencyInjection
         {
             client.BaseAddress = baseUri;
         })
-        .AddHttpMessageHandler<KeycloakTokenHandler>();
+        .AddHttpMessageHandler<KeycloakTokenHandler>()
+        .AddHttpMessageHandler<ApiErrorHandler>();
 
         return services;
     }
