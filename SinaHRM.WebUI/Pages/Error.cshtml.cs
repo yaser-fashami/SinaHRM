@@ -9,6 +9,7 @@ namespace SinaHRM.WebUI.Pages;
 public class ErrorModel : PageModel
 {
     private const string GlobalErrorMessageKey = "SinaHRM.GlobalErrorMessage";
+    private const string GlobalErrorIsAccessDeniedKey = "SinaHRM.GlobalErrorIsAccessDenied";
 
     public string? RequestId { get; private set; }
 
@@ -28,9 +29,17 @@ public class ErrorModel : PageModel
         if (TempData.TryGetValue(GlobalErrorMessageKey, out var errorMessage) &&
             errorMessage is string message)
         {
-            Title = "خطا در ارتباط با سرویس";
+            Title = "خطای درخواست";
             Message = message;
-            IsAccessDenied = message.Contains("مجوز", StringComparison.Ordinal);
+
+            IsAccessDenied =
+                TempData.TryGetValue(GlobalErrorIsAccessDeniedKey, out var isAccessDenied) &&
+                isAccessDenied is bool accessDenied &&
+                accessDenied;
+
+            if (IsAccessDenied)
+                Title = "عدم دسترسی";
+
             return;
         }
 
