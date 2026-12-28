@@ -2,20 +2,46 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Diagnostics;
 
-namespace SinaHRM.WebUI.Pages
+namespace SinaHRM.WebUI.Pages;
+
+[ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+[IgnoreAntiforgeryToken]
+public class ErrorModel : PageModel
 {
-    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    [IgnoreAntiforgeryToken]
-    public class ErrorModel : PageModel
+    private const string GlobalErrorMessageKey = "SinaHRM.GlobalErrorMessage";
+
+    public string? RequestId { get; private set; }
+
+    public string Title { get; private set; } = "خطای سیستم";
+
+    public string Message { get; private set; } =
+        "در پردازش درخواست شما خطایی رخ داده است. لطفاً بعداً تلاش کنید.";
+
+    public bool IsAccessDenied { get; private set; }
+
+    public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    public void OnGet()
     {
-        public string? RequestId { get; set; }
+        RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
 
-        public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
-
-        public void OnGet()
+        if (TempData.TryGetValue(GlobalErrorMessageKey, out var errorMessage) &&
+            errorMessage is string message)
         {
-            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+            Title = "خطا در ارتباط با سرویس";
+            Message = message;
+            IsAccessDenied = message.Contains("مجوز", StringComparison.Ordinal);
+            return;
+        }
+
+        if (string.Equals(
+            Request.Query["accessDenied"],
+            "true",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            Title = "عدم دسترسی";
+            Message = "شما مجوز دسترسی به این بخش را ندارید.";
+            IsAccessDenied = true;
         }
     }
-
 }
