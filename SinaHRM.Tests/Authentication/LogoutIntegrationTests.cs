@@ -66,7 +66,7 @@ public sealed class LogoutIntegrationTests
         Assert.NotEmpty(factory.TicketStore.RemovedKeys);
     }
 
-    private sealed class LogoutWebApplicationFactory : WebApplicationFactory<Program>
+    private sealed class LogoutWebApplicationFactory : WebApplicationFactory<global::WebUiProgram>
     {
         private readonly OpenIdConnectConfiguration _oidcConfiguration = new()
         {
