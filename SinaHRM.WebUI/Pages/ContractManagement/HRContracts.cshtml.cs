@@ -16,8 +16,8 @@ public class HRContractsModel(IContractManagementApiClient contractApiClient) : 
         Contracts = await contractApiClient.GetAllContractAsync(cancellationToken);
         var kpis = await contractApiClient.GetHRContractKPIsAsync();
 
-        DraftKpi = kpis.ElementAtOrDefault(0);
-        ActiveKpi = kpis.ElementAtOrDefault(1);
-        WaitingToSignKpi = kpis.ElementAtOrDefault(2);
+        DraftKpi = kpis[0];
+        ActiveKpi = kpis[1];
+        WaitingToSignKpi = kpis[2];
     }
 }
