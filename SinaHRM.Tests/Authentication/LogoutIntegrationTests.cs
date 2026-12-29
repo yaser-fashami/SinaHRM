@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -10,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using SinaHRM.WebUI.Authentication;
@@ -25,6 +28,7 @@ public sealed class LogoutIntegrationTests
         await using var factory = new LogoutWebApplicationFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
+            BaseAddress = new Uri("https://localhost"),
             AllowAutoRedirect = false,
             HandleCookies = true
         });
@@ -125,7 +129,10 @@ public sealed class LogoutIntegrationTests
                     {
                         var principal = new ClaimsPrincipal(
                             new ClaimsIdentity(
-                                [new Claim(ClaimTypes.NameIdentifier, "integration-test-user")],
+                                [
+                                    new Claim(ClaimTypes.NameIdentifier, "integration-test-user"),
+                                    new Claim("sina_auth_method", "keycloak")
+                                ],
                                 CookieAuthenticationDefaults.AuthenticationScheme));
 
                         await context.SignInAsync(
