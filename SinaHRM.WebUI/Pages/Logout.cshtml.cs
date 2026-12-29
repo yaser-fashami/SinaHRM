@@ -45,9 +45,12 @@ public sealed class LogoutModel : PageModel
 
             // OIDC middleware reads the ID token, signs out the configured cookie scheme,
             // then redirects the browser to the provider's end-session endpoint.
+            // Run OIDC first so it can read id_token from the current cookie ticket,
+            // then explicitly sign out the cookie scheme to remove the server-side ticket.
             return SignOut(
                 properties,
-                OpenIdConnectDefaults.AuthenticationScheme);
+                OpenIdConnectDefaults.AuthenticationScheme,
+                CookieAuthenticationDefaults.AuthenticationScheme);
         }
 
         await HttpContext.SignOutAsync(
