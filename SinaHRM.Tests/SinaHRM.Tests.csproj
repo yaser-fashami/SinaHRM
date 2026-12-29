@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SinaHRM.Infrastracture\SinaHRM.Infrastracture.Data.Sql.csproj" />
     <ProjectReference Include="..\SinaHRM.WebAPI\SinaHRM.API.csproj" />
+    <ProjectReference Include="..\SinaHRM.WebUI\SinaHRM.WebUI.csproj" />
   </ItemGroup>
 
 </Project>
