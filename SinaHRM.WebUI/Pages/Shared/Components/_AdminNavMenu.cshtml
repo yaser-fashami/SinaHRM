@@ -3113,7 +3113,9 @@
 						<!--end::Menu item-->
 						<!--begin::Menu item-->
 						<div class="menu-item px-5">
-							<a href="../../demo1/dist/authentication/flows/basic/sign-in.html" class="menu-link px-5">خروج</a>
+							<form method="post" id="myForm" asp-page="/Logout" class="m-0">
+								<a href="javascript:void(0)" class="menu-link px-5" onclick="document.getElementById('myForm').requestSubmit();">خروج</a>
+							</form>
 						</div>
 						<!--end::Menu item-->
 						<!--begin::Menu separator-->
