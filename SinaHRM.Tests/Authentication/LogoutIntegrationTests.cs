@@ -25,6 +25,16 @@ public sealed class LogoutIntegrationTests
     [Fact]
     public async Task PostLogout_KeycloakWithoutIdToken_ClearsLocalTicketAndRedirectsToProvider()
     {
+        using var testConfiguration = new TestEnvironmentVariables(new Dictionary<string, string?>
+        {
+            ["Keycloak__AuthServerUrl"] = "https://idp.test",
+            ["Keycloak__Realm"] = "test",
+            ["Keycloak__ClientId"] = "sinahrm-test",
+            ["Keycloak__ClientSecret"] = "test-secret",
+            ["Keycloak__RedirectUri"] = "https://app.test/signin-oidc",
+            ["ApiSettings__BaseUrl"] = "https://api.test/"
+        });
+
         await using var factory = new LogoutWebApplicationFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -66,6 +76,29 @@ public sealed class LogoutIntegrationTests
         Assert.NotEmpty(factory.TicketStore.RemovedKeys);
     }
 
+
+    private sealed class TestEnvironmentVariables : IDisposable
+    {
+        private readonly Dictionary<string, string?> _originalValues = new();
+
+        public TestEnvironmentVariables(IReadOnlyDictionary<string, string?> values)
+        {
+            foreach (var (key, value) in values)
+            {
+                _originalValues[key] = Environment.GetEnvironmentVariable(key);
+                Environment.SetEnvironmentVariable(key, value);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var (key, value) in _originalValues)
+            {
+                Environment.SetEnvironmentVariable(key, value);
+            }
+        }
+    }
+
     private sealed class LogoutWebApplicationFactory : WebApplicationFactory<global::WebUiProgram>
     {
         private readonly OpenIdConnectConfiguration _oidcConfiguration = new()
@@ -79,19 +112,6 @@ public sealed class LogoutIntegrationTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
-            builder.ConfigureAppConfiguration((_, configuration) =>
-            {
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Keycloak:AuthServerUrl"] = "https://idp.test",
-                    ["Keycloak:Realm"] = "test",
-                    ["Keycloak:ClientId"] = "sinahrm-test",
-                    ["Keycloak:ClientSecret"] = "test-secret",
-                    ["Keycloak:RedirectUri"] = "https://app.test/signin-oidc",
-                    ["ApiSettings:BaseUrl"] = "https://api.test/"
-                });
-            });
-
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ITicketStore>();
