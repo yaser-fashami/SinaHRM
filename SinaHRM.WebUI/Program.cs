@@ -148,3 +148,6 @@ app.MapRazorPages()
    .WithStaticAssets();
 
 app.Run();
+
+// Expose the entry point to WebApplicationFactory-based integration tests.
+public partial class Program { }
