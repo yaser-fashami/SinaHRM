@@ -63,7 +63,8 @@ public sealed class LogoutModelTests
     {
         private readonly AuthenticationTicket _ticket = new(
             new ClaimsPrincipal(new ClaimsIdentity()),
-            new AuthenticationProperties());
+            new AuthenticationProperties(),
+            "Test");
 
         public string? LastSignOutScheme { get; private set; }
 
@@ -133,5 +134,7 @@ public sealed class LogoutModelTests
         public bool IsLocalUrl(string? url) => false;
 
         public string? Link(string? routeName, object? values) => null;
+
+        public string? RouteUrl(UrlRouteContext routeContext) => null;
     }
 }
