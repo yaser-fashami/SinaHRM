@@ -149,5 +149,6 @@ app.MapRazorPages()
 
 app.Run();
 
-// Expose the entry point to WebApplicationFactory-based integration tests.
-public partial class Program { }
+// Expose a uniquely named type from this assembly to avoid the global Program
+// type collision with the WebAPI project in the test assembly.
+public sealed class WebUiProgram { }
