@@ -413,15 +413,7 @@
                     <!--begin::Container-->
                     <div id="kt_content_container" class="container-xxl">
                         <!--begin::PersonnelList-->
-                        <div class="row g-6 g-xl-9 mt-2 flex-center">
-                            @if (Model.ErrorMessage is not null)
-                            {
-                                <div class="alert alert-danger col-4 text-center" role="alert">
-                                    @Model.ErrorMessage
-                                </div>
-                            }
-                            else
-                            {
+                        <div class="row g-6 g-xl-9 mt-2 flex-center">                            
                                 <div id="table_contractList" class="card" style="visibility: hidden;">
                                     <!--begin::Card header-->
                                     <div class="card-header border-0 pt-6">
@@ -958,8 +950,7 @@
                                         <!--end::Table-->
                                     </div>
                                     <!--end::Card body-->
-                                </div>
-                            }
+                                </div>                         
                         </div>
                         <!--end::PersonnelList-->
 
