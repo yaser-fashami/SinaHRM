@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -24,6 +25,22 @@ if (!builder.Environment.IsDevelopment() &&
     !string.Equals(redirectUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
 {
     throw new InvalidOperationException("Keycloak:RedirectUri must use HTTPS outside Development.");
+}
+
+if (!string.IsNullOrWhiteSpace(keycloak.LogoutEndpoint))
+{
+    if (!Uri.TryCreate(keycloak.LogoutEndpoint, UriKind.Absolute, out var logoutUri))
+    {
+        throw new InvalidOperationException(
+            "Keycloak:LogoutEndpoint must be an absolute URL.");
+    }
+
+    if (!builder.Environment.IsDevelopment() &&
+        !string.Equals(logoutUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "Keycloak:LogoutEndpoint must use HTTPS outside Development.");
+    }
 }
 
 builder.Services.Configure<KeycloakOptions>(
@@ -79,6 +96,7 @@ builder.Services
         options.GetClaimsFromUserInfoEndpoint = true;
         options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
         options.CallbackPath = redirectUri.AbsolutePath;
+        options.SignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
         options.Scope.Clear();
         options.Scope.Add("openid");
         options.Scope.Add("profile");
@@ -87,6 +105,25 @@ builder.Services
         options.Events.OnRedirectToIdentityProvider = context =>
         {
             context.ProtocolMessage.RedirectUri = keycloak.RedirectUri;
+            return Task.CompletedTask;
+        };
+        options.Events.OnTokenValidated = context =>
+        {
+            if (context.Principal?.Identity is ClaimsIdentity identity &&
+                !identity.HasClaim(claim => claim.Type == "sina_auth_method"))
+            {
+                identity.AddClaim(new Claim("sina_auth_method", "keycloak"));
+            }
+
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToIdentityProviderForSignOut = context =>
+        {
+            if (!string.IsNullOrWhiteSpace(keycloak.LogoutEndpoint))
+            {
+                context.ProtocolMessage.IssuerAddress = keycloak.LogoutEndpoint;
+            }
+
             return Task.CompletedTask;
         };
     });
