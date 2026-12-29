@@ -87,7 +87,8 @@ public sealed class LoginModel(
             {
                 new Claim(ClaimTypes.NameIdentifier, authentication.UserId.ToString()),
                 new Claim(ClaimTypes.Name, authentication.UserName),
-                new Claim("sina_user_id", authentication.UserId.ToString())
+                new Claim("sina_user_id", authentication.UserId.ToString()),
+                new Claim("sina_auth_method", "local")
             };
 
             var identity = new ClaimsIdentity(
