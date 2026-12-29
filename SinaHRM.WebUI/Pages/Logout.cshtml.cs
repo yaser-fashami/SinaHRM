@@ -30,9 +30,23 @@ public sealed class LogoutModel : PageModel
                 RedirectUri = Url.Content("~/Login?loggedOut=true")
             };
 
+            // Preserve the ID token for the OIDC handler before it clears the local cookie.
+            if (!string.IsNullOrWhiteSpace(idToken))
+            {
+                properties.StoreTokens(
+                [
+                    new AuthenticationToken
+                    {
+                        Name = "id_token",
+                        Value = idToken
+                    }
+                ]);
+            }
+
+            // OIDC middleware reads the ID token, signs out the configured cookie scheme,
+            // then redirects the browser to the provider's end-session endpoint.
             return SignOut(
                 properties,
-                CookieAuthenticationDefaults.AuthenticationScheme,
                 OpenIdConnectDefaults.AuthenticationScheme);
         }
 
