@@ -20,7 +20,16 @@ public sealed record UserAccountDto(
     string? Email,
     string? PhoneNumber,
     int? EmployeeId,
-    bool IsEnabled);
+    bool IsEnabled,
+    bool MustChangePassword);
+
+/// <summary>
+/// Changes the authenticated local user's password and username as one operation.
+/// </summary>
+public sealed record ChangeLocalPasswordRequest(
+    string CurrentPassword,
+    string NewPassword,
+    string UserName);
 
 
 /// <summary>
