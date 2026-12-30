@@ -41,6 +41,12 @@ public static class DependencyInjection
         .AddHttpMessageHandler<KeycloakTokenHandler>()
         .AddHttpMessageHandler<ApiErrorHandler>();
 
+        services.AddHttpClient<IUserProfileApiClient, UserProfileApiClient>(client =>
+        {
+            client.BaseAddress = baseUri;
+        })
+        .AddHttpMessageHandler<KeycloakTokenHandler>();
+
         return services;
     }
 
