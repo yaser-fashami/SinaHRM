@@ -272,6 +272,15 @@ builder.Services
                     return;
                 }
 
+                if (accountResult.Value.MustChangePassword &&
+                    !context.HttpContext.Request.Path.StartsWithSegments(
+                        "/api/v1/auth/local/change-password",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Fail("The local account must change its password before accessing this API.");
+                    return;
+                }
+
                 IdentityRoleClaimsEnricher.ReplaceWithInternalEmployeeId(
                     context.Principal,
                     accountResult.Value.EmployeeId);
