@@ -383,6 +383,7 @@
 										<div class="d-flex flex-column scroll-y me-n7 pe-7" id="kt_modal_table_personnelList" data-kt-scroll="true" data-kt-scroll-activate="{default: false, lg: true}" data-kt-scroll-max-height="auto" data-kt-scroll-dependencies="#kt_modal_add_user_header" data-kt-scroll-wrappers="#kt_modal_table_personnelList" data-kt-scroll-offset="300px" >
 										<!--begin::Container-->
 										<div class="container-xxl">
+    @Html.AntiForgeryToken()
 											<div class="row mb-7">
 												<div class="col-sm-12 col-xl-12">
 													<!--begin::Tags-->
@@ -895,9 +896,10 @@
 			}
 			PageLoader.show('در حال پردازش اطلاعات...');
 			$.ajax({
-				url: `${window.apiBaseUrl}/api/v1.0/ContractManagement/StartContractProcess`,
+				url: `/ContractManagement/PersonnelList?handler=StartContractProcess`,
 				type: 'POST',
 				contentType: 'application/json; charset=utf-8',
+				headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
 				data: JSON.stringify(selectedIds),
 				success: function(res){
 						PageLoader.hide()
