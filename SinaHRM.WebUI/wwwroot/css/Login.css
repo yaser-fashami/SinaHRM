@@ -325,3 +325,13 @@ button {
     opacity: 0.5;
     font-size: 12px;
 }
+
+
+/* Only the page canvas follows the application's saved theme. */
+html[data-sina-theme="dark"] body {
+    background: #151521;
+}
+
+html[data-sina-theme="light"] body {
+    background: #f3f3f1;
+}
