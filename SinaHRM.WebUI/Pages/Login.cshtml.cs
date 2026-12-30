@@ -63,6 +63,8 @@ public sealed class LoginModel(
             return Page();
         }
 
+        var mustChangePassword = false;
+
         using (response)
         {
             if (!response.IsSuccessStatusCode)
@@ -82,6 +84,8 @@ public sealed class LoginModel(
                 ErrorMessage = "پاسخ سرویس احراز هویت معتبر نیست.";
                 return Page();
             }
+
+            mustChangePassword = authentication.MustChangePassword;
 
             var claims = new[]
             {
@@ -134,7 +138,7 @@ public sealed class LoginModel(
                 properties);
         }
 
-        if (authentication.MustChangePassword)
+        if (mustChangePassword)
         {
             return RedirectToPage("/ChangePassword", new { returnUrl = ReturnUrl });
         }
