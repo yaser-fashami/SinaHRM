@@ -55,9 +55,11 @@ builder.Services.AddRazorPages(options =>
 .AddMvcOptions(options =>
 {
     options.Filters.AddService<ApiErrorPageFilter>();
+    options.Filters.AddService<MustChangePasswordPageFilter>();
 });
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<MustChangePasswordPageFilter>();
 builder.Services.AddApiServices(builder.Configuration);
 builder.Services.AddServerSideCookieTicketStore();
 
