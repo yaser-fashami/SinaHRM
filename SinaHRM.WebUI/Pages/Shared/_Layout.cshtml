@@ -11,9 +11,45 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/SinaHRM.WebUI.styles.css" asp-append-version="true" />
 
-	<link href="~/assets/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css">
-	<link href="~/assets/css/style.bundle.rtl.css" rel="stylesheet">
-	<link href="~/assets/css/style.dark.bundle.rtl.css" rel="stylesheet">
+	<link id="kt-theme-light-plugins" href="~/assets/plugins/global/plugins.bundle.rtl.css" rel="stylesheet" type="text/css">
+	<link id="kt-theme-dark-plugins" href="~/assets/plugins/global/plugins.dark.bundle.rtl.css" rel="stylesheet" type="text/css" media="not all">
+	<link id="kt-theme-light-style" href="~/assets/css/style.bundle.rtl.css" rel="stylesheet">
+	<link id="kt-theme-dark-style" href="~/assets/css/style.dark.bundle.rtl.css" rel="stylesheet" media="not all">
+	<link rel="preload" href="~/assets/plugins/global/plugins.dark.bundle.rtl.css" as="style">
+	<link rel="preload" href="~/assets/css/style.dark.bundle.rtl.css" as="style">
+	<script>
+		(function () {
+			var theme = 'dark';
+			try {
+				var savedTheme = localStorage.getItem('sina-hrm-theme');
+				if (savedTheme === 'light' || savedTheme === 'dark') theme = savedTheme;
+			} catch (_) { }
+			var isDark = theme === 'dark';
+			document.documentElement.setAttribute('data-sina-theme', theme);
+			document.getElementById('kt-theme-light-plugins').media = isDark ? 'not all' : 'all';
+			document.getElementById('kt-theme-dark-plugins').media = isDark ? 'all' : 'not all';
+			document.getElementById('kt-theme-light-style').media = isDark ? 'not all' : 'all';
+			document.getElementById('kt-theme-dark-style').media = isDark ? 'all' : 'not all';
+		})();
+	</script>
+	<style>
+		body.theme-transitioning,
+		body.theme-transitioning *,
+		body.theme-transitioning *::before,
+		body.theme-transitioning *::after {
+			transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+			transition-duration: 450ms !important;
+			transition-timing-function: cubic-bezier(.22, 1, .36, 1) !important;
+		}
+		@media (prefers-reduced-motion: reduce) {
+			body.theme-transitioning,
+			body.theme-transitioning *,
+			body.theme-transitioning *::before,
+			body.theme-transitioning *::after {
+				transition-duration: 0ms !important;
+			}
+		}
+	</style>
 </head>
 <body id="kt_body" class="header-fixed header-tablet-and-mobile-fixed toolbar-enabled toolbar-fixed aside-enabled aside-fixed" style="--kt-toolbar-height:55px;--kt-toolbar-height-tablet-and-mobile:55px">
 	<!--begin::Main-->
@@ -145,6 +181,55 @@
 	</script>
 	<script>
 		window.apiBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Configuration["ApiSettings:BaseUrl"]));
+	</script>
+	<script>
+		(function () {
+			var toggle = document.getElementById('kt_user_menu_dark_mode_toggle');
+			if (!toggle) return;
+
+			var label = document.getElementById('kt_user_menu_theme_label');
+			var lightPlugins = document.getElementById('kt-theme-light-plugins');
+			var darkPlugins = document.getElementById('kt-theme-dark-plugins');
+			var lightStyle = document.getElementById('kt-theme-light-style');
+			var darkStyle = document.getElementById('kt-theme-dark-style');
+			var storageKey = 'sina-hrm-theme';
+
+			function applyTheme(theme, animate) {
+				var isDark = theme === 'dark';
+				var body = document.body;
+
+				if (animate) {
+					body.classList.add('theme-transitioning');
+					void body.offsetWidth;
+				}
+
+				lightPlugins.media = isDark ? 'not all' : 'all';
+				darkPlugins.media = isDark ? 'all' : 'not all';
+				lightStyle.media = isDark ? 'not all' : 'all';
+				darkStyle.media = isDark ? 'all' : 'not all';
+				body.classList.toggle('dark-mode', isDark);
+				document.documentElement.setAttribute('data-sina-theme', theme);
+				toggle.checked = isDark;
+
+				if (label) label.textContent = isDark ? 'حالت تیره' : 'حالت روشن';
+
+				try {
+					localStorage.setItem(storageKey, theme);
+				} catch (_) { }
+
+				if (animate) {
+					window.setTimeout(function () {
+						body.classList.remove('theme-transitioning');
+					}, 500);
+				}
+			}
+
+			var initialTheme = document.documentElement.getAttribute('data-sina-theme') || 'dark';
+			applyTheme(initialTheme, false);
+			toggle.addEventListener('change', function () {
+				applyTheme(toggle.checked ? 'dark' : 'light', true);
+			});
+		})();
 	</script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
