@@ -22,6 +22,29 @@ public sealed class AuthenticationController : ControllerBase
         _userAccountService = userAccountService;
     }
 
+    [Authorize]
+    [HttpGet("profile")]
+    [ProducesResponseType(typeof(CurrentUserProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<CurrentUserProfileDto>> GetCurrentProfile(
+        CancellationToken cancellationToken)
+    {
+        var userIdValue = User.FindFirst("sina_user_id")?.Value;
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _userAccountService.GetCurrentProfileAsync(
+            userId,
+            cancellationToken);
+
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Forbid();
+    }
+
     [Authorize(AuthenticationSchemes = "LocalJwt")]
     [HttpPost("local/change-password")]
     [ProducesResponseType(typeof(UserAccountDto), StatusCodes.Status200OK)]
