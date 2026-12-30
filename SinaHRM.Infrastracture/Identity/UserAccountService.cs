@@ -199,7 +199,7 @@ public sealed class UserAccountService : IUserAccountService
         if (!passwordResult.Succeeded)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return IdentityFailure(passwordResult, "account.password.change_failed");
+            return PasswordPolicyFailure(passwordResult);
         }
 
         var userNameResult = await _userManager.SetUserNameAsync(user, normalizedUserName);
@@ -576,6 +576,40 @@ public sealed class UserAccountService : IUserAccountService
 
     private static Result<UserAccountDto> Failure(string code, string message) =>
         Result<UserAccountDto>.Failure(new Error(code, message));
+
+    private Result<UserAccountDto> PasswordPolicyFailure(IdentityResult identityResult)
+    {
+        var passwordOptions = _userManager.Options.Password;
+
+        var messages = identityResult.Errors
+            .Select(error => error.Code switch
+            {
+                "PasswordTooShort" =>
+                    $"رمز عبور باید حداقل {passwordOptions.RequiredLength} نویسه داشته باشد.",
+                "PasswordRequiresNonAlphanumeric" =>
+                    "رمز عبور باید حداقل شامل یک نویسه غیرحرفی‌عددی (مانند @، # یا !) باشد.",
+                "PasswordRequiresDigit" =>
+                    "رمز عبور باید حداقل شامل یک رقم باشد.",
+                "PasswordRequiresLower" =>
+                    "رمز عبور باید حداقل شامل یک حرف کوچک انگلیسی باشد.",
+                "PasswordRequiresUpper" =>
+                    "رمز عبور باید حداقل شامل یک حرف بزرگ انگلیسی باشد.",
+                "PasswordRequiresUniqueChars" =>
+                    $"رمز عبور باید حداقل شامل {passwordOptions.RequiredUniqueChars} نویسه متفاوت باشد.",
+                "PasswordMismatch" =>
+                    "رمز عبور فعلی واردشده صحیح نیست.",
+                _ =>
+                    "رمز عبور یا اطلاعات ورود با الزامات امنیتی سامانه مطابقت ندارد."
+            })
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        return Failure(
+            "account.password.change_failed",
+            messages.Length == 0
+                ? "تغییر رمز عبور انجام نشد. اطلاعات واردشده را بررسی کنید."
+                : string.Join(Environment.NewLine, messages));
+    }
 
     private static Result<UserAccountDto> IdentityFailure(
         IdentityResult identityResult,
