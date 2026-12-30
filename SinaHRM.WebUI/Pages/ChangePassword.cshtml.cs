@@ -23,6 +23,8 @@ public sealed class ChangePasswordModel(
 
     public string? ErrorMessage { get; private set; }
 
+    public IReadOnlyList<string> ErrorDetails { get; private set; } = Array.Empty<string>();
+
     public IActionResult OnGet()
     {
         if (!IsPasswordChangeRequired())
@@ -103,9 +105,22 @@ public sealed class ChangePasswordModel(
                 var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
                     JsonOptions,
                     cancellationToken);
-                ErrorMessage = string.IsNullOrWhiteSpace(problem?.Detail)
-                    ? "تغییر رمز عبور یا نام کاربری انجام نشد. اطلاعات واردشده را بررسی کنید."
-                    : problem.Detail;
+                if (string.IsNullOrWhiteSpace(problem?.Detail))
+                {
+                    ErrorMessage = "تغییر رمز عبور یا نام کاربری انجام نشد. اطلاعات واردشده را بررسی کنید.";
+                }
+                else
+                {
+                    ErrorDetails = problem.Detail.Split(
+                        new[] { "\r\n", "\n" },
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                    if (ErrorDetails.Count == 0)
+                    {
+                        ErrorMessage = "تغییر اطلاعات ورود انجام نشد. لطفاً دوباره تلاش کنید.";
+                    }
+                }
+
                 return Page();
             }
 
