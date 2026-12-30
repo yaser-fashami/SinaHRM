@@ -136,9 +136,11 @@
                 if (isInternalNavigation(this)) api.show('در حال بارگذاری صفحه...');
             })
             .off('submit.appPageLoaderNavigation')
-            .on('submit.appPageLoaderNavigation', 'form', function () {
+            .on('submit.appPageLoaderNavigation', 'form', function (event) {
                 const target = (this.target || '').toLowerCase();
-                if ((target && target !== '_self') || this.hasAttribute('data-page-loader-ignore')) return;
+                if (event.isDefaultPrevented() ||
+                    (target && target !== '_self') ||
+                    this.hasAttribute('data-page-loader-ignore')) return;
                 if ($(this).attr('data-ajax') === 'true') return;
                 api.show('در حال پردازش درخواست...');
             });
