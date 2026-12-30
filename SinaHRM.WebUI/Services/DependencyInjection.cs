@@ -5,6 +5,7 @@ using SinaHRM.WebUI.Authentication;
 using SinaHRM.WebUI.Filters;
 using SinaHRM.WebUI.Services.ContractManagement;
 using SinaHRM.WebUI.Services.Exceptions;
+using SinaHRM.WebUI.Services.Identity;
 using SinaHRM.WebUI.Services.Interfaces;
 
 namespace SinaHRM.WebUI.Services;
