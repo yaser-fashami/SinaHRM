@@ -19,19 +19,64 @@
 			<!--begin::Separator-->
 			<span class="h-20px border-gray-300 border-start mx-4"></span>
 			<!--end::Separator-->
-			<!--begin::Breadcrumb-->
-@* 			<MudBreadcrumbs Items="_breadcrumbsItems" Style="font-family:IRANSansWeb;">
-				<SeparatorTemplate>
-					<MudIcon Class="flex-row-reverse" Icon="@Icons.Material.Filled.KeyboardDoubleArrowLeft" Size="Size.Small" />
-				</SeparatorTemplate>
-			</MudBreadcrumbs>
- *@
-			@* 			<MudBreadcrumbs Items="breadcrumbs_items" Style="font-family:IRANSansWeb;">
-				<SeparatorTemplate>
-					<MudIcon Class="flex-row-reverse" Icon="@Icons.Material.Filled.KeyboardDoubleArrowLeft" Size="Size.Small" />
-				</SeparatorTemplate>
-			</MudBreadcrumbs>
- *@			<!--end::Breadcrumb-->
+            <!--begin::Metronic Breadcrumb-->
+            @{
+                var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? "/";
+                var currentPageTitle = ViewData["Title"]?.ToString();
+
+                if (string.IsNullOrWhiteSpace(currentPageTitle))
+                {
+                    currentPageTitle = currentPage switch
+                    {
+                        "/" => "خانه",
+                        "/ContractManagement/HRContracts" => "مخزن قراردادها",
+                        "/ContractManagement/PersonnelList" => "کارکنان و پرونده پرسنلی",
+                        "/ContractManagement/ContractTemplate" => "قالب قراردادهای منابع انسانی",
+                        "/ContractManagement/contract-viewer" => "مشاهده قرارداد",
+                        "/ChangePassword" => "تغییر رمز عبور",
+                        "/Error" => "خطا",
+                        _ => currentPage.Trim('/').Split('/').LastOrDefault() ?? "صفحه جاری"
+                    };
+                }
+
+                var isContractManagementPage = currentPage.StartsWith(
+                    "/ContractManagement/",
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            <nav aria-label="مسیر صفحه">
+                <ul class="breadcrumb breadcrumb-separatorless fw-bold fs-7 my-1">
+                    @if (currentPage == "/")
+                    {
+                        <li class="breadcrumb-item text-gray-800 fw-bold" aria-current="page">
+                            @currentPageTitle
+                        </li>
+                    }
+                    else
+                    {
+                        <li class="breadcrumb-item">
+                            <a asp-page="/Index" class="text-muted text-hover-primary">خانه</a>
+                        </li>
+                        <li class="breadcrumb-item">
+                            <span class="bullet bg-gray-300 w-5px h-2px"></span>
+                        </li>
+
+                        @if (isContractManagementPage)
+                        {
+                            <li class="breadcrumb-item">
+                                <span class="text-muted">مدیریت قراردادها</span>
+                            </li>
+                            <li class="breadcrumb-item">
+                                <span class="bullet bg-gray-300 w-5px h-2px"></span>
+                            </li>
+                        }
+
+                        <li class="breadcrumb-item text-gray-800 fw-bold" aria-current="page">
+                            @currentPageTitle
+                        </li>
+                    }
+                </ul>
+            </nav>
+            <!--end::Metronic Breadcrumb-->
 		</div>
 		<!--end::Page title-->
 		<!--begin::Actions-->
