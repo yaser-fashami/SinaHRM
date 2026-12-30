@@ -39,7 +39,7 @@ public sealed class PersonnelListModel(
                 personnelIds,
                 cancellationToken);
 
-            return new JsonResult(new { success = result });
+            return Content(result, "text/html; charset=utf-8");
         }
         catch (HttpRequestException exception)
         {
