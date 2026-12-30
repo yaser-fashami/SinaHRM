@@ -10,6 +10,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SinaHRM Logins</title>
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('sina-hrm-theme');
+                if (theme === 'light' || theme === 'dark') {
+                    document.documentElement.setAttribute('data-sina-theme', theme);
+                }
+            } catch (_) { }
+        })();
+    </script>
     <link href="~/assets/fonts/font-awesome/all.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link href="~/css/login.css" rel="stylesheet" />
