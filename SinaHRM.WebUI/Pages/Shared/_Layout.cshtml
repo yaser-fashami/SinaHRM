@@ -50,32 +50,68 @@
 			}
 		}
 
-		/* Global PageLoader theme support */
-		html[data-sina-theme="light"] #app-page-loader {
-			background-color: rgba(255, 255, 255, .88) !important;
-			color: #181c32 !important;
-			backdrop-filter: blur(2px);
+		/* Global PageLoader: explicit visibility, stacking and theme contrast */
+		#app-page-loader {
+			position: fixed !important;
+			inset: 0 !important;
+			z-index: 20000 !important;
+			display: none !important;
+			align-items: center !important;
+			justify-content: center !important;
+			flex-direction: column !important;
+			gap: 1rem !important;
+			opacity: 1 !important;
+			visibility: visible !important;
+			pointer-events: all !important;
+			backdrop-filter: blur(3px);
 		}
 
-		html[data-sina-theme="dark"] #app-page-loader {
-			background-color: rgba(16, 18, 24, .88) !important;
+		#app-page-loader.is-visible {
+			display: flex !important;
+		}
+
+		html[data-sina-theme="light"] #app-page-loader,
+		body:not(.dark-mode) #app-page-loader {
+			background: rgba(255, 255, 255, .96) !important;
+			color: #181c32 !important;
+		}
+
+		html[data-sina-theme="dark"] #app-page-loader,
+		body.dark-mode #app-page-loader {
+			background: rgba(16, 18, 24, .96) !important;
 			color: #f5f8fa !important;
-			backdrop-filter: blur(2px);
 		}
 
 		#app-page-loader .spinner-border {
-			width: 3rem;
-			height: 3rem;
-			border-width: .25em;
-			color: #009ef7 !important;
+			display: inline-block !important;
+			width: 3rem !important;
+			height: 3rem !important;
+			border: .25em solid #009ef7 !important;
+			border-left-color: transparent !important;
+			border-radius: 50% !important;
+			animation: app-page-loader-spin .75s linear infinite !important;
 		}
 
-		html[data-sina-theme="light"] #app-page-loader > span:last-child {
+		#app-page-loader > span:last-child {
+			display: block !important;
+			font-size: 1rem !important;
+			font-weight: 600 !important;
+			margin-top: .5rem !important;
+			opacity: 1 !important;
+		}
+
+		html[data-sina-theme="light"] #app-page-loader > span:last-child,
+		body:not(.dark-mode) #app-page-loader > span:last-child {
 			color: #181c32 !important;
 		}
 
-		html[data-sina-theme="dark"] #app-page-loader > span:last-child {
+		html[data-sina-theme="dark"] #app-page-loader > span:last-child,
+		body.dark-mode #app-page-loader > span:last-child {
 			color: #f5f8fa !important;
+		}
+
+		@@keyframes app-page-loader-spin {
+			to { transform: rotate(360deg); }
 		}
 	</style>
 </head>
