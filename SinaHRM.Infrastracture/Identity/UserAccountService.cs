@@ -161,6 +161,66 @@ public sealed class UserAccountService : IUserAccountService
             : IdentityFailure(identityResult, "account.password.invalid");
     }
 
+    public async Task<Result<UserAccountDto>> ChangeLocalPasswordAsync(
+        Guid userId,
+        string currentPassword,
+        string newPassword,
+        string userName,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var normalizedUserName = userName?.Trim();
+        if (string.IsNullOrWhiteSpace(currentPassword) ||
+            string.IsNullOrWhiteSpace(newPassword) ||
+            string.IsNullOrWhiteSpace(normalizedUserName))
+        {
+            return Failure("account.credentials.required", "رمز عبور فعلی، رمز عبور جدید و نام کاربری الزامی هستند.");
+        }
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return Failure("account.not_found", "حساب کاربری موردنظر پیدا نشد.");
+        }
+
+        if (!user.IsEnabled)
+        {
+            return Failure("account.disabled", "حساب کاربری غیرفعال است.");
+        }
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var passwordResult = await _userManager.ChangePasswordAsync(
+            user,
+            currentPassword,
+            newPassword);
+
+        if (!passwordResult.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return IdentityFailure(passwordResult, "account.password.change_failed");
+        }
+
+        var userNameResult = await _userManager.SetUserNameAsync(user, normalizedUserName);
+        if (!userNameResult.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return IdentityFailure(userNameResult, "account.username.change_failed");
+        }
+
+        user.MustChangePassword = false;
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return IdentityFailure(updateResult, "account.credentials.update_failed");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Result<UserAccountDto>.Success(ToDto(user));
+    }
+
     public async Task<Result<UserAccountDto>> LinkKeycloakIdentityAsync(
         Guid userId,
         string issuer,
@@ -379,7 +439,8 @@ public sealed class UserAccountService : IUserAccountService
                     PhoneNumber = string.IsNullOrWhiteSpace(employee.MobileNumber) ? null : employee.MobileNumber.Trim(),
                     EmployeeId = employee.Id,
                     IsEnabled = true,
-                    LockoutEnabled = true
+                    LockoutEnabled = true,
+                    MustChangePassword = true
                 };
 
                 var createResult = await _userManager.CreateAsync(user);
@@ -424,6 +485,18 @@ public sealed class UserAccountService : IUserAccountService
 
             if (linkedUser is null)
             {
+                // A first Keycloak link requires local credentials to be replaced once.
+                // Never re-enable the flag on subsequent SSO logins or for the bootstrap account.
+                if (!user.IsSystemBootstrapAccount && !user.MustChangePassword)
+                {
+                    user.MustChangePassword = true;
+                    var flagResult = await _userManager.UpdateAsync(user);
+                    if (!flagResult.Succeeded)
+                    {
+                        return IdentityFailure(flagResult, "account.provision.password_change_flag_failed");
+                    }
+                }
+
                 var linkResult = await _userManager.AddLoginAsync(
                     user,
                     new UserLoginInfo(issuer, subject, "Keycloak"));
@@ -507,7 +580,8 @@ public sealed class UserAccountService : IUserAccountService
             user.Email,
             user.PhoneNumber,
             user.EmployeeId,
-            user.IsEnabled);
+            user.IsEnabled,
+            user.MustChangePassword);
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
