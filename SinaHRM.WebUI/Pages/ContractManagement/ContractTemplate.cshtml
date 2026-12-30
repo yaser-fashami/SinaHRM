@@ -5,6 +5,7 @@
     ViewData["ActiveLink"] = "contractTemplate";
 }
 <div class="container-xxl">
+    @Html.AntiForgeryToken()
     <div class="row my-5">
         <div class="col-3">
             <div class="form-group col-sm">
@@ -396,9 +397,10 @@
 
             if(code != null || code == ''){
                 $.ajax({
-                    url: `${window.apiBaseUrl}/api/v1.0/contractManagement/saveCT`,
+                    url: `/ContractManagement/ContractTemplate?handler=SaveContractTemplate`,
                     type: 'POST',
                     contentType: 'application/json; charset=utf-8',
+                    headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
                     data: JSON.stringify({ text: text, code: code }),
                     success: function(res){
                         if (res == ''){
