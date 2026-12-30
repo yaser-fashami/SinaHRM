@@ -485,18 +485,6 @@ public sealed class UserAccountService : IUserAccountService
 
             if (linkedUser is null)
             {
-                // A first Keycloak link requires local credentials to be replaced once.
-                // Never re-enable the flag on subsequent SSO logins or for the bootstrap account.
-                if (!user.IsSystemBootstrapAccount && !user.MustChangePassword)
-                {
-                    user.MustChangePassword = true;
-                    var flagResult = await _userManager.UpdateAsync(user);
-                    if (!flagResult.Succeeded)
-                    {
-                        return IdentityFailure(flagResult, "account.provision.password_change_flag_failed");
-                    }
-                }
-
                 var linkResult = await _userManager.AddLoginAsync(
                     user,
                     new UserLoginInfo(issuer, subject, "Keycloak"));
