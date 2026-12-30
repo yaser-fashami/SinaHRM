@@ -132,6 +132,42 @@ public sealed class UserAccountService : IUserAccountService
         return Result<IReadOnlyCollection<string>>.Success(internalRoles);
     }
 
+    public async Task<Result<CurrentUserProfileDto>> GetCurrentProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null || !user.IsEnabled)
+        {
+            return Result<CurrentUserProfileDto>.Failure(
+                new Error("account.profile.unavailable", "پروفایل حساب کاربری در دسترس نیست."));
+        }
+
+        var roles = await _userManager.GetRolesAsync(user);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string? personnelCode = null;
+        if (user.EmployeeId is int employeeId)
+        {
+            personnelCode = await _dbContext.Emploies
+                .AsNoTracking()
+                .Where(employee => employee.Id == employeeId)
+                .Select(employee => employee.PersonnelCode)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        IReadOnlyCollection<string> internalRoles = roles
+            .Where(role => !string.IsNullOrWhiteSpace(role))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(role => role, StringComparer.Ordinal)
+            .ToArray();
+
+        return Result<CurrentUserProfileDto>.Success(
+            new CurrentUserProfileDto(user.UserName, internalRoles, personnelCode));
+    }
+
     public async Task<Result<UserAccountDto>> SetInitialPasswordAsync(
         Guid userId,
         string password,
