@@ -1,6 +1,5 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using SinaHRM.Application.Identity.Contracts;
 using SinaHRM.Application.Identity.Interfaces;
