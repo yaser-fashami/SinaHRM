@@ -74,7 +74,8 @@ public sealed class LocalAuthenticationService : ILocalAuthenticationService
                 token.Token,
                 token.ExpiresAtUtc,
                 user.Id,
-                user.UserName ?? request.UserName.Trim()));
+                user.UserName ?? request.UserName.Trim(),
+                user.MustChangePassword));
     }
 
     private static Result<LocalAuthenticationResponse> InvalidCredentials() =>
