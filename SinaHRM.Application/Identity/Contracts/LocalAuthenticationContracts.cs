@@ -15,4 +15,5 @@ public sealed record LocalAuthenticationResponse(
     DateTime ExpiresAtUtc,
     Guid UserId,
     string UserName,
+    bool MustChangePassword,
     string TokenType = "Bearer");
