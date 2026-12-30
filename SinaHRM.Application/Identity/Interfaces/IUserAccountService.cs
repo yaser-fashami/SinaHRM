@@ -26,6 +26,13 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Loads the authenticated account's display profile from internal Identity and Employee data.
+    /// </summary>
+    Task<Result<CurrentUserProfileDto>> GetCurrentProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Finds or provisions the employee account and links the validated Keycloak identity.
     /// Must only be called after cryptographic validation of the external token.
     /// </summary>
