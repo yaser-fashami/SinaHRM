@@ -39,13 +39,16 @@
                     };
                 }
 
+                var isHomePage = currentPage.Equals("/", StringComparison.OrdinalIgnoreCase)
+                    || currentPage.Equals("/Index", StringComparison.OrdinalIgnoreCase);
+
                 var isContractManagementPage = currentPage.StartsWith(
                     "/ContractManagement/",
                     StringComparison.OrdinalIgnoreCase);
             }
             <nav aria-label="مسیر صفحه">
                 <ul class="breadcrumb breadcrumb-separatorless fw-bold fs-7 my-1">
-                    @if (currentPage == "/")
+                    @if (isHomePage)
                     {
                         <li class="breadcrumb-item text-gray-800 fw-bold" aria-current="page">
                             @currentPageTitle
