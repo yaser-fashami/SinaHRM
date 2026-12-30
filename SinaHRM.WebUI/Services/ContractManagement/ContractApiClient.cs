@@ -27,13 +27,15 @@ public sealed class ContractApiClient(HttpClient httpClient) : IContractManageme
         return personnel ?? null!;
     }
 
-    public async Task<bool> StartContractProcess(IReadOnlyList<int> ids, CancellationToken cancellationToken = default)
+    public async Task<string> StartContractProcess(IReadOnlyList<int> ids, CancellationToken cancellationToken = default)
     {
-        var result = await httpClient.GetFromJsonAsync<bool>(
-                "api/v1.0/ContractManagement/StartContractProcess",
-                cancellationToken);
+        using var response = await httpClient.PostAsJsonAsync(
+            "api/v1.0/ContractManagement/StartContractProcess",
+            ids,
+            cancellationToken);
 
-        return result;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
 
