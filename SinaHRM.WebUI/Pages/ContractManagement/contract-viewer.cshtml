@@ -54,7 +54,7 @@
             const contractId = params.get("id");
 
             ContractViewer.init({
-                apiUrl: `${window.apiBaseUrl}/api/v1.0/ContractManagement/contract-viewer?id=${contractId}`,
+                apiUrl: `/ContractManagement/contract-viewer?handler=Content&id=${encodeURIComponent(contractId)}`,
                 onLoaded: function () {
                     console.log("قرارداد بارگذاری شد.");
                 },
