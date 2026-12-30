@@ -45,6 +45,16 @@ public interface IUserAccountService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Changes a local password and username atomically, clearing the mandatory-change flag only on success.
+    /// </summary>
+    Task<Result<UserAccountDto>> ChangeLocalPasswordAsync(
+        Guid userId,
+        string currentPassword,
+        string newPassword,
+        string userName,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Links a Keycloak (issuer, subject) identity to an existing local account.
     /// This operation must only be invoked by an authorized provisioning process.
     /// </summary>
