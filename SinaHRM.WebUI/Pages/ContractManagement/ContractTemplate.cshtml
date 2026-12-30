@@ -425,7 +425,7 @@
             var code = $('#code').val();
 
             $.ajax({
-                url: `${window.apiBaseUrl}/api/v1.0/contractManagement/GetHRContractTemplate`,
+                url: `/ContractManagement/ContractTemplate?handler=GetHRContractTemplate`,
                 type: 'GET',
                 data: { code: code },
                 success: function(res){
