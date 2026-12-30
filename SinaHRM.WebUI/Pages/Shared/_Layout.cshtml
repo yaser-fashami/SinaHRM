@@ -49,6 +49,34 @@
 				transition-duration: 0ms !important;
 			}
 		}
+
+		/* Global PageLoader theme support */
+		html[data-sina-theme="light"] #app-page-loader {
+			background-color: rgba(255, 255, 255, .88) !important;
+			color: #181c32 !important;
+			backdrop-filter: blur(2px);
+		}
+
+		html[data-sina-theme="dark"] #app-page-loader {
+			background-color: rgba(16, 18, 24, .88) !important;
+			color: #f5f8fa !important;
+			backdrop-filter: blur(2px);
+		}
+
+		#app-page-loader .spinner-border {
+			width: 3rem;
+			height: 3rem;
+			border-width: .25em;
+			color: #009ef7 !important;
+		}
+
+		html[data-sina-theme="light"] #app-page-loader > span:last-child {
+			color: #181c32 !important;
+		}
+
+		html[data-sina-theme="dark"] #app-page-loader > span:last-child {
+			color: #f5f8fa !important;
+		}
 	</style>
 </head>
 <body id="kt_body" class="header-fixed header-tablet-and-mobile-fixed toolbar-enabled toolbar-fixed aside-enabled aside-fixed" style="--kt-toolbar-height:55px;--kt-toolbar-height-tablet-and-mobile:55px">
