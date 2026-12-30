@@ -50,69 +50,7 @@
 			}
 		}
 
-		/* Global PageLoader: explicit visibility, stacking and theme contrast */
-		#app-page-loader {
-			position: fixed !important;
-			inset: 0 !important;
-			z-index: 20000 !important;
-			display: none !important;
-			align-items: center !important;
-			justify-content: center !important;
-			flex-direction: column !important;
-			gap: 1rem !important;
-			opacity: 1 !important;
-			visibility: visible !important;
-			pointer-events: all !important;
-			backdrop-filter: blur(3px);
-		}
 
-		#app-page-loader.is-visible {
-			display: flex !important;
-		}
-
-		html[data-sina-theme="light"] #app-page-loader,
-		body:not(.dark-mode) #app-page-loader {
-			background: rgba(255, 255, 255, .96) !important;
-			color: #181c32 !important;
-		}
-
-		html[data-sina-theme="dark"] #app-page-loader,
-		body.dark-mode #app-page-loader {
-			background: rgba(16, 18, 24, .96) !important;
-			color: #f5f8fa !important;
-		}
-
-		#app-page-loader .spinner-border {
-			display: inline-block !important;
-			width: 3rem !important;
-			height: 3rem !important;
-			border: .25em solid #009ef7 !important;
-			border-left-color: transparent !important;
-			border-radius: 50% !important;
-			animation: app-page-loader-spin .75s linear infinite !important;
-		}
-
-		#app-page-loader > span:last-child {
-			display: block !important;
-			font-size: 1rem !important;
-			font-weight: 600 !important;
-			margin-top: .5rem !important;
-			opacity: 1 !important;
-		}
-
-		html[data-sina-theme="light"] #app-page-loader > span:last-child,
-		body:not(.dark-mode) #app-page-loader > span:last-child {
-			color: #181c32 !important;
-		}
-
-		html[data-sina-theme="dark"] #app-page-loader > span:last-child,
-		body.dark-mode #app-page-loader > span:last-child {
-			color: #f5f8fa !important;
-		}
-
-		@@keyframes app-page-loader-spin {
-			to { transform: rotate(360deg); }
-		}
 	</style>
 </head>
 <body id="kt_body" class="header-fixed header-tablet-and-mobile-fixed toolbar-enabled toolbar-fixed aside-enabled aside-fixed" style="--kt-toolbar-height:55px;--kt-toolbar-height-tablet-and-mobile:55px">
@@ -183,7 +121,9 @@
 					<!--end::Toolbar-->
 					<!--begin::Post-->
 					<div class="post d-flex flex-column-fluid" id="kt_post">
-						@RenderBody()
+						<div id="app-page-content">
+							@RenderBody()
+						</div>
 					</div>
 					<!--end::Post-->
 				</div>
@@ -212,8 +152,7 @@
 	<!--end::Scrolltop-->
 
 	<script src="~/lib/jquery/dist/jquery.min.js"></script>
-	<script src="~/js/pageloader-spinner.js" asp-append-version="true"></script>
-	<script>PageLoader.show('در حال دریافت اطلاعات...');</script>
+	<script src="~/js/pageLoader-spinner.js" asp-append-version="true"></script>
 	<script src="~/assets/plugins/global/plugins.bundle.js"></script>
 	<script src="~/assets/js/scripts.bundle.js"></script>
 
