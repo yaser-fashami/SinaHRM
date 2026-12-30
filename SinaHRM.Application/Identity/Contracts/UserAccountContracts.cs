@@ -24,6 +24,15 @@ public sealed record UserAccountDto(
     bool MustChangePassword);
 
 /// <summary>
+/// Profile data for the currently authenticated SinaHRM account.
+/// Role values always originate from the internal SinaHRM Identity store.
+/// </summary>
+public sealed record CurrentUserProfileDto(
+    string? UserName,
+    IReadOnlyCollection<string> Roles,
+    string? PersonnelCode);
+
+/// <summary>
 /// Changes the authenticated local user's password and username as one operation.
 /// </summary>
 public sealed record ChangeLocalPasswordRequest(
