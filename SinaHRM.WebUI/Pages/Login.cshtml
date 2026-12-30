@@ -5,17 +5,31 @@
 }
 
 <!doctype html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SinaHRM Logins</title>
+    <title>ورود به SinaHRM</title>
+    <script>
+        (function () {
+            var theme = "dark";
+            try {
+                var savedTheme = localStorage.getItem("sina-hrm-theme");
+                if (savedTheme === "light" || savedTheme === "dark") theme = savedTheme;
+            } catch (_) { }
+            document.documentElement.setAttribute("data-sina-theme", theme);
+        })();
+    </script>
     <link href="~/assets/fonts/font-awesome/all.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link href="~/css/login.css" rel="stylesheet" />
+    <link href="~/css/Login.css" rel="stylesheet" asp-append-version="true" />
 </head>
 <body>
     <div class="card">
+        <button type="button" id="loginThemeToggle" class="login-theme-toggle" aria-label="تغییر پوسته" title="تغییر پوسته">
+            <i class="fa fa-moon-o" aria-hidden="true"></i>
+            <span>پوسته روشن</span>
+        </button>
         <input type="checkbox" id="toggle" class="toggle" />
         <div class="card-bg"></div>
 
@@ -59,5 +73,26 @@
             </div>
         </div>
     </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script>
+        $(function () {
+            var $root = $(document.documentElement);
+            var $toggle = $("#loginThemeToggle");
+
+            function applyTheme(theme) {
+                var isDark = theme === "dark";
+                $root.attr("data-sina-theme", theme);
+                $("body").toggleClass("dark-mode", isDark);
+                $toggle.find("i").toggleClass("fa-moon-o", !isDark).toggleClass("fa-sun-o", isDark);
+                $toggle.find("span").text(isDark ? "پوسته روشن" : "پوسته تیره");
+                try { localStorage.setItem("sina-hrm-theme", theme); } catch (_) { }
+            }
+
+            applyTheme($root.attr("data-sina-theme") || "dark");
+            $toggle.on("click", function () {
+                applyTheme($root.attr("data-sina-theme") === "dark" ? "light" : "dark");
+            });
+        });
+    </script>
 </body>
 </html>
