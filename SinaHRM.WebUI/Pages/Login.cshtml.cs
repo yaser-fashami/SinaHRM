@@ -88,7 +88,8 @@ public sealed class LoginModel(
                 new Claim(ClaimTypes.NameIdentifier, authentication.UserId.ToString()),
                 new Claim(ClaimTypes.Name, authentication.UserName),
                 new Claim("sina_user_id", authentication.UserId.ToString()),
-                new Claim("sina_auth_method", "local")
+                new Claim("sina_auth_method", "local"),
+                new Claim("sina_must_change_password", authentication.MustChangePassword ? "true" : "false")
             };
 
             var identity = new ClaimsIdentity(
@@ -133,6 +134,11 @@ public sealed class LoginModel(
                 properties);
         }
 
+        if (authentication.MustChangePassword)
+        {
+            return RedirectToPage("/ChangePassword", new { returnUrl = ReturnUrl });
+        }
+
         if (!string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl))
         {
             return LocalRedirect(ReturnUrl);
@@ -163,5 +169,6 @@ public sealed class LoginModel(
         DateTime ExpiresAtUtc,
         Guid UserId,
         string UserName,
+        bool MustChangePassword,
         string TokenType = "Bearer");
 }
