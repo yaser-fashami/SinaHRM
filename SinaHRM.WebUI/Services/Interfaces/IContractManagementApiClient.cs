@@ -8,7 +8,7 @@ public interface IContractManagementApiClient
 
     public Task<PersonnelListItemDto> GetPersonnelAsync(int id, CancellationToken cancellationToken);
 
-    public Task<bool> StartContractProcess(IReadOnlyList<int> ids, CancellationToken cancellationToken);
+    public Task<string> StartContractProcess(IReadOnlyList<int> ids, CancellationToken cancellationToken);
 
     public Task<IReadOnlyList<ContractListItemDto>> GetAllContractAsync(CancellationToken cancellationToken);
 
