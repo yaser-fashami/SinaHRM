@@ -1,0 +1,21 @@
+@model SinaHRM.WebUI.ViewComponents.UserProfileViewModel
+
+<div class="fw-bolder d-flex align-items-center flex-wrap fs-5">
+    <span>@Model.UserName</span>
+    @if (Model.RoleLabels.Count > 0)
+    {
+        foreach (var role in Model.RoleLabels)
+        {
+            <span class="badge badge-light-success fw-bolder fs-8 px-2 py-1 ms-2">@role</span>
+        }
+    }
+    else
+    {
+        <span class="badge badge-light-secondary fw-bolder fs-8 px-2 py-1 ms-2">بدون نقش</span>
+    }
+</div>
+<span class="fw-bold text-muted fs-7">
+    @(string.IsNullOrWhiteSpace(Model.PersonnelCode)
+        ? "شماره پرسنلی ثبت نشده"
+        : $"شماره پرسنلی: {Model.PersonnelCode}")
+</span>
